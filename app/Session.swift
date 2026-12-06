@@ -41,7 +41,7 @@ private final class SyncTLS {
         conn.start(queue: q)
         if sem.wait(timeout: .now() + 30) == .timedOut {
             conn.cancel()
-            // the bridge blocks in IOServiceOpen until macOS' Removable Volumes consent is answered
+            // the bridge blocks writing to IKVMDISK until macOS' Removable Volumes consent is answered
             throw KVMError.io(L("Cannot open the USB device. If macOS asks for access to removable volumes, click Allow, then reconnect with ⌘R."))
         }
         if let f = failure { conn.cancel(); throw KVMError.io("TLS: \(f)") }

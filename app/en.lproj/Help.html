@@ -22,8 +22,7 @@
 <h2>Getting started</h2>
 <ol>
   <li>Connect the CV211 to your Mac over USB and to the target computer (VGA + USB), then open CV211 KVM.</li>
-  <li><b>Install the USB helper</b> (first launch only). macOS asks for an administrator password once. The helper detaches the macOS mass-storage driver from the CV211 while you are connected.</li>
-  <li><b>Allow access to removable volumes.</b> The CV211 looks like a USB storage device to macOS, so macOS asks whether CV211 KVM may access removable volumes. Click <b>Allow</b>.<br>
+  <li><b>Allow access to removable volumes.</b> CV211 KVM writes a file to the CV211's <code>IKVMDISK</code> volume to switch the CV211 into its USB TCP mode, so macOS asks whether it may access removable volumes. Click <b>Allow</b>. The CV211 needs firmware V1.0.081 or later.<br>
     <span class="note">No prompt? Open System Settings › Privacy &amp; Security › Files and Folders › CV211 KVM and turn on Removable Volumes, then reconnect with <kbd>⌘R</kbd>.</span></li>
 </ol>
 
@@ -57,12 +56,11 @@
   <li><b>The title says it cannot open the USB device</b> — allow access to removable volumes (see Getting started), then <kbd>⌘R</kbd>.</li>
   <li><b>No picture or no response</b> — unplug and replug the CV211, then reconnect with <kbd>⌘R</kbd>.</li>
   <li><b>“No signal”</b> — the target is off, asleep or its video cable is disconnected.</li>
-  <li><b>Logs</b> — Help › Show Log File (<code>~/Library/Logs/CV211 KVM.log</code>); the helper logs to <code>/var/log/cv211-usbhelper.log</code>.</li>
+  <li><b>Logs</b> — Help › Show Log File (<code>~/Library/Logs/CV211 KVM.log</code>).</li>
 </ul>
 
 <h2>Uninstalling</h2>
-<p>Remove the helper, then delete the app:</p>
-<p><code>sudo "CV211 KVM.app/Contents/Resources/install-helper.sh" --uninstall</code></p>
+<p>Delete the app. Nothing else is installed.</p>
 
 <h2>About</h2>
 <p class="note">Unofficial client. Not affiliated with or endorsed by ATEN International Co., Ltd. ATEN and CV211 are trademarks of their respective owners. © tak-55</p>

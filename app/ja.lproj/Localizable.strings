@@ -26,10 +26,6 @@
 "kvmbridge did not start (log: %@)" = "kvmbridge が起動しません（ログ: %@）";
 
 /* First run */
-"Install USB Helper" = "USB ヘルパーのインストール";
-"To use the CV211 over USB, a small helper is installed once (requires an administrator password). After that the app starts without a password." = "CV211 の USB を使うために、小さなヘルパーを一度だけインストールします（管理者パスワードが必要です）。以降はパスワード不要で起動できます。";
-"Install" = "インストール";
-"Quit" = "終了";
 
 /* About */
 "Unofficial client. Not affiliated with or endorsed by ATEN International Co., Ltd. ATEN and CV211 are trademarks of their respective owners." = "非公式クライアントです。ATEN International Co., Ltd. とは関係がなく、同社の承認も受けていません。ATEN および CV211 は各社の商標です。";

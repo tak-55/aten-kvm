@@ -3,8 +3,8 @@
 English | [日本語](README.ja.md)
 
 A native macOS client for the ATEN CV211 / CV211CP USB laptop KVM console adapter.
-The vendor's Java client does not work on Apple Silicon Macs: its USB JNI library is x86_64-only and links a dylib that is not shipped.
-This app re-implements the protocol in Swift and IOUSBHost, without Java.
+The vendor client needs Java, and before firmware V1.0.081 its USB library was x86_64-only, so it did not run on Apple Silicon Macs.
+This app re-implements the protocol in Swift and IOUSBHost, without Java, administrator rights or a root helper.
 
 ## Features
 
@@ -20,6 +20,7 @@ This app re-implements the protocol in Swift and IOUSBHost, without Java.
 ## Requirements
 
 - macOS 13 or later (tested on Apple Silicon)
+- CV211 firmware **V1.0.081 or later** (the volume shows up as `IKVMDISK`). Older firmware lacks the USB TCP mode this app uses; update it from ATEN's download page.
 - Building needs the Xcode Command Line Tools (`swiftc`, `cc`); full Xcode is not required.
 
 ## Build
@@ -38,8 +39,7 @@ make install INSTALL_DIR=~/Applications   # without admin rights
 ## First launch
 
 1. Connect the CV211 over USB and open `build/CV211 KVM.app`.
-2. **Install the USB helper**: you are asked for an administrator password once. It registers a small root helper with launchd that detaches the macOS mass-storage driver from the CV211. Later launches need no password.
-3. **Allow access to removable volumes**: macOS asks whether the app may access files on removable volumes, because the CV211 appears as a USB storage (mass-storage) device. Click **Allow**.
+2. **Allow access to removable volumes**: macOS asks whether the app may access files on removable volumes. The app switches the CV211 into its USB TCP mode by writing a file to the CV211's `IKVMDISK` volume. Click **Allow**.
    - If you do not see the prompt, turn on System Settings → Privacy & Security → Files and Folders → CV211 KVM → Removable Volumes.
    - The app cannot connect until access is allowed. After allowing it, reconnect with ⌘R.
    - Because the app is ad-hoc signed, macOS asks again after every rebuild.
@@ -77,15 +77,12 @@ CV211 KVM.app (user privileges)
  ├─ CV211KVM     Swift/AppKit: login, session, video decoding, input
  │     │ TCP 127.0.0.1:<random port>
  └─ kvmbridge    USB <-> TCP tunnel (IOUSBHost, user privileges)
-       │ USB (vendor SCSI commands, configuration 2)
-       │          ↑ mass-storage driver detached only while connected
-       │   usbhelper (root, launchd, 127.0.0.1:59211)
+       │ USB (vendor SCSI commands, PID 0x226D, configuration 2)
        ▼
      CV211 (embedded KVM server)
 ```
 
-- **usbhelper** (`bridge/usbhelper.m`): the only part running as root. On connect it captures the device to detach the mass-storage driver and immediately gives up ownership; on disconnect it resets the device so the virtual disk comes back. It does no protocol work.
-- **kvmbridge** (`bridge/kvmbridge.m`): replaces the vendor `libUsbProxy*`. It exchanges multiplexed frames with the device's Bulk-Only Transport endpoints using vendor SCSI commands, and exits when the app exits.
+- **kvmbridge** (`bridge/kvmbridge.m`): replaces the vendor `libUsbProxy*`. On connect it writes `USBTCPON.txt` to `/Volumes/IKVMDISK`; the CV211 then re-enumerates (PID 0x2285 → 0x226D) with a vendor-class interface that no macOS driver claims, so no root rights are needed. It exchanges multiplexed frames with the device's Bulk-Only Transport endpoints using vendor SCSI commands, and exits when the app exits.
 - **app/**
   - `Session.swift`: the KN protocol (HTTP login over TLS, session socket, input)
   - `Crypto.swift`: login obfuscation (OBF), RSA, the vendor DES variant, AES, RC4 channel crypto
@@ -93,12 +90,13 @@ CV211 KVM.app (user privileges)
   - `Keymap.swift`: macOS key codes → PS/2 Set 2
   - `KeyboardPanel.swift`: virtual keyboard (US / JIS, numeric keypad)
   - `DeviceInfo.swift`: device capability list (pointer homing, firmware version and build date)
-  - `main.swift`: window, input capture, helper install, bridge launch, `--snapshot` self-check
+  - `main.swift`: window, input capture, bridge launch, `--snapshot` self-check
   - `en.lproj` / `ja.lproj`: UI string translations (English strings are the keys) and help pages (`Help.html`)
 
 ### Implementation notes
 
-- The device's KVM server only answers in USB configuration 2 (as in the vendor Mac client). The switch uses `matchInterfaces:NO` so the kernel driver does not re-attach, and on close the device goes back to configuration 1 before it is reset.
+- The USB TCP mode is the one the vendor Mac client (firmware V1.0.081) uses. The written file does not stay on the volume.
+- The device's KVM server only answers in USB configuration 2 (as in the vendor Mac client). On close the bridge sets configuration 1, and the device goes back to mass-storage mode (PID 0x2285) with the `IKVMDISK` volume.
 - The device does not reset its IN data toggle on USB reset, so the first response packet of a new session can be lost. `kvmbridge` detects this and retries the command.
 - USB credentials are the same fixed values as in the vendor client (`administrator` / `password`).
 - The device's TLS uses a self-signed certificate and old cipher suites. The path is `127.0.0.1` → USB cable only, so the certificate is not verified.
@@ -118,18 +116,21 @@ make test   # unit check for the device capability parser
 
 ## Troubleshooting
 
-- **Logs**: `~/Library/Logs/CV211 KVM.log` (bridge), `/var/log/cv211-usbhelper.log` (helper)
-- **Cannot connect / the title asks for access**: check the removable-volumes permission above.
+- **Logs**: `~/Library/Logs/CV211 KVM.log` (bridge)
+- **Cannot connect / the title asks for access**: check the removable-volumes permission above, and that the `IKVMDISK` volume is mounted (firmware V1.0.081 or later).
 - **No picture or no response**: unplug and replug the CV211, then reconnect with ⌘R.
 - **Picture shifted or cropped**: press ⌘U (Auto Sync).
 
 ## Uninstall
 
-```sh
-sudo bridge/install-helper.sh --uninstall
-```
+Delete the app. Nothing else is installed.
 
-This unregisters the helper and removes it from `/Library/PrivilegedHelperTools` and `/Library/LaunchDaemons`. Then delete the app.
+Earlier versions installed a root USB helper. If you used one, remove it:
+
+```sh
+sudo launchctl bootout system/io.github.tak-55.cv211.usbhelper
+sudo rm -f /Library/PrivilegedHelperTools/io.github.tak-55.cv211.usbhelper /Library/LaunchDaemons/io.github.tak-55.cv211.usbhelper.plist
+```
 
 ## Not supported
 

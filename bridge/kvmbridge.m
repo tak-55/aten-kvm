@@ -5,8 +5,9 @@
 //   tx batch: CDB 6a 02  (data-out)   rx batch: CDB 68 02 (data-in)
 // Batch = sequence of frames: [AA|pad<<4|len(20bit)] [link<<16|type] payload pad
 //   type 1 open(payload: port<<16), 2 data, 3 window(u32 free bytes), 4 close.
-// Runs unprivileged: the root cv211-usbhelper kicks the macOS mass-storage driver
-// off the device, then we open the USB interface ourselves via IOUSBHost.
+// Runs unprivileged (firmware V1.0.081+): writing USBTCPON.txt to the device's IKVMDISK
+// volume makes it re-enumerate as PID 0x226D with a vendor-class interface that no kernel
+// driver claims, which we then open ourselves via IOUSBHost.
 #import <Foundation/Foundation.h>
 #import <IOUSBHost/IOUSBHost.h>
 #include <arpa/inet.h>
@@ -26,13 +27,13 @@
 #include <launch.h>
 
 #define VID 0x0557
-#define PID 0x2285
+#define PID 0x226D  // "USB TCP" mode; 0x2285 is the mass-storage (IKVMDISK) mode
 #define SEG 0x10000      // BusSizeGet()
 #define BATCH (SEG - 16)
 #define REMOTE_PORT 9000
 #define MAXL 16
 #define IDLE_SEC 5
-#define HELPER_PORT 59211
+#define TCPON_FILE "/Volumes/IKVMDISK/USBTCPON.txt"  // ponytail: fixed mount name; a second CV211 would mount as "IKVMDISK 1"
 #define ICE_MODE 0  // Mac lib leaves IceMode at 0
 #define CFG 2
 #define LISTEN_PORT 59212
@@ -136,19 +137,22 @@ static void link_free(int i) {
 static void on_sig(int s) { (void)s; quit = 1; }
 
 static io_service_t devsvc;  // retained IOUSBHostDevice service
-static int helper = -1;      // connection to cv211-usbhelper; closing it restores the disk
+static io_service_t find_dev(void) {
+  return IOServiceGetMatchingService(kIOMainPortDefault, [IOUSBHostDevice createMatchingDictionaryWithVendorID:@VID
+      productID:@PID bcdDevice:nil deviceClass:nil deviceSubclass:nil deviceProtocol:nil speed:nil productIDArray:nil]);
+}
 
-// Ask the root helper to kick the mass-storage driver off the device.
-static int kick(void) {
-  helper = socket(AF_INET, SOCK_STREAM, 0);
-  struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(HELPER_PORT), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
-  if (connect(helper, (void *)&a, sizeof a)) { perror("usbhelper not installed? connect"); return -1; }
-  struct timeval tv = {10, 0};  // launchd serves one helper client at a time: don't hang if it's busy
-  setsockopt(helper, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
-  char line[128] = {0}; int n = 0;
-  while (n < (int)sizeof line - 1 && read(helper, line + n, 1) == 1 && line[n] != '\n') n++;
-  line[n] = 0;
-  if (strcmp(line, "OK")) { fprintf(stderr, "usbhelper: %s\n", line); return -1; }
+// Switch the device from mass-storage mode to USB TCP mode (what the vendor Mac client does).
+// Writing to the removable volume needs macOS' Removable Volumes consent; open() waits for it.
+static int tcp_on(void) {
+  if ((devsvc = find_dev())) return 0;  // already switched
+  int fd = open(TCPON_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+  if (fd < 0) { fprintf(stderr, "%s: %s (CV211 not connected, or no access to removable volumes)\n", TCPON_FILE, strerror(errno)); return -1; }
+  write(fd, "on", 2);
+  fsync(fd);
+  close(fd);
+  for (int t = 0; t < 150 && !(devsvc = find_dev()); t++) usleep(100000);  // re-enumerates in ~3 s
+  if (!devsvc) { fprintf(stderr, "CV211 did not switch to USB TCP mode (firmware older than V1.0.081?)\n"); return -1; }
   return 0;
 }
 
@@ -170,13 +174,8 @@ static IOUSBHostInterface *try_open(NSError **e) {
 
 static int usb_open(void) {
   NSError *e = nil;
-  if (kick()) return -1;
-  // look the device up only after the kick: capturing it may replace the registry entry
-  devsvc = IOServiceGetMatchingService(kIOMainPortDefault, [IOUSBHostDevice createMatchingDictionaryWithVendorID:@VID
-      productID:@PID bcdDevice:nil deviceClass:nil deviceSubclass:nil deviceProtocol:nil speed:nil productIDArray:nil]);
-  if (!devsvc) { fprintf(stderr, "CV211 not found\n"); return -1; }
-  // Select the vendor Mac lib's configuration (AtenCfgIdx=2) without re-matching the
-  // mass-storage driver; once the helper surrendered the device we may do this unprivileged.
+  if (tcp_on()) return -1;
+  // Select the vendor Mac lib's configuration (AtenCfgIdx=2).
   IOUSBHostDevice *d = [[IOUSBHostDevice alloc] initWithIOService:devsvc options:IOUSBHostObjectInitOptionsNone
                                                             queue:nil error:&e interestHandler:nil];
   BOOL ok = d && [d configureWithValue:CFG matchInterfaces:NO error:&e];
@@ -198,15 +197,14 @@ static void usb_close(void) {
   if (pin && pout) ctrl(2, 0, s);  // Stop
   pin = pout = nil;
   [intf destroy]; intf = nil;
-  // Back to configuration 1 before the helper resets the device, like the vendor lib's
-  // DevClose (set_configuration(1) + reset); resetting while in cfg 2 wedges the firmware.
+  // Back to configuration 1 like the vendor lib's DevClose; the device then returns to
+  // mass-storage mode (PID 0x2285) and the IKVMDISK volume comes back.
   if (devsvc) {
     IOUSBHostDevice *d = [[IOUSBHostDevice alloc] initWithIOService:devsvc options:IOUSBHostObjectInitOptionsNone
                                                               queue:nil error:nil interestHandler:nil];
     [d configureWithValue:1 matchInterfaces:NO error:nil];
     [d destroyWithOptions:IOUSBHostObjectDestroyOptionsDeviceSurrender];
   }
-  if (helper >= 0) { close(helper); helper = -1; }  // helper resets the device
   if (devsvc) { IOObjectRelease(devsvc); devsvc = 0; }
 }
 

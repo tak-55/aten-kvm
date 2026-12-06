@@ -4,11 +4,8 @@ import Carbon.HIToolbox
 import ImageIO
 import UniformTypeIdentifiers
 
-let helperLabel = "io.github.tak-55.cv211.usbhelper"
-
 /// Localized UI string; English is the key, translations live in <lang>.lproj/Localizable.strings.
 func L(_ key: String) -> String { NSLocalizedString(key, comment: "") }
-let helperPlist = "/Library/LaunchDaemons/\(helperLabel).plist"
 
 func makeImage(_ d: AspeedDecoder) -> CGImage? {
     let data = d.pixels.withUnsafeBufferPointer { Data(buffer: $0) } as CFData
@@ -19,7 +16,7 @@ func makeImage(_ d: AspeedDecoder) -> CGImage? {
                    provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
 }
 
-// MARK: - helper install + bridge process
+// MARK: - bridge process
 
 let logURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/CV211 KVM.log")
 
@@ -34,20 +31,6 @@ func logHandle() -> FileHandle {
 }
 
 enum Setup {
-    static var resources: URL { Bundle.main.resourceURL! }
-
-    /// One-time: install the root USB helper (asks for an administrator password once).
-    static func installHelper() -> Bool {
-        func q(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-        let cmd = [resources.appendingPathComponent("install-helper.sh").path,
-                   resources.appendingPathComponent("usbhelper").path,
-                   resources.appendingPathComponent("\(helperLabel).plist").path].map(q).joined(separator: " ")
-        let script = "do shell script \"\(cmd.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\" with administrator privileges"
-        var err: NSDictionary?
-        NSAppleScript(source: script)?.executeAndReturnError(&err)
-        return err == nil && FileManager.default.fileExists(atPath: helperPlist)
-    }
-
     /// Starts kvmbridge (unprivileged USB <-> localhost tunnel) on a free port.
     static func startBridge() throws -> (Process, UInt16) {
         let s = socket(AF_INET, SOCK_STREAM, 0)
@@ -216,13 +199,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func status(_ s: String) { DispatchQueue.main.async { self.window.title = "CV211 KVM — \(s)" } }
 
     func connect() {
-        if !FileManager.default.fileExists(atPath: helperPlist) {
-            let a = NSAlert()
-            a.messageText = L("Install USB Helper")
-            a.informativeText = L("To use the CV211 over USB, a small helper is installed once (requires an administrator password). After that the app starts without a password.")
-            a.addButton(withTitle: L("Install")); a.addButton(withTitle: L("Quit"))
-            guard a.runModal() == .alertFirstButtonReturn, Setup.installHelper() else { NSApp.terminate(nil); return }
-        }
         do {
             let (p, port) = try Setup.startBridge()
             bridge = p
@@ -298,7 +274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func applicationWillTerminate(_ n: Notification) {
         view.releaseAll()
         session?.stop()
-        bridge?.terminate(); bridge?.waitUntilExit()  // bridge closes the helper link -> device and disk restored
+        bridge?.terminate(); bridge?.waitUntilExit()  // bridge returns the device to mass-storage mode -> disk restored
     }
 }
 

@@ -3,8 +3,8 @@
 [English](README.md) | 日本語
 
 ATEN CV211 / CV211CP（USB ラップトップ KVM コンソールアダプタ）を macOS で使うためのネイティブクライアントです。
-純正の Java クライアントは USB 部分の JNI ライブラリが x86_64 専用で、さらに同梱されていない dylib に依存しているため、Apple Silicon の Mac では動きません。
-このアプリは Java を使わず、Swift と IOUSBHost でプロトコルを実装し直しています。
+純正クライアントは Java が必要で、ファームウェア V1.0.081 より前は USB 部分のライブラリが x86_64 専用だったため、Apple Silicon の Mac では動きませんでした。
+このアプリは Java も管理者権限も root ヘルパーも使わず、Swift と IOUSBHost でプロトコルを実装し直しています。
 
 ## 機能
 
@@ -20,6 +20,7 @@ ATEN CV211 / CV211CP（USB ラップトップ KVM コンソールアダプタ）
 ## 動作環境
 
 - macOS 13 以降（Apple Silicon で動作確認）
+- CV211 のファームウェア **V1.0.081 以降**（仮想ディスクが `IKVMDISK` という名前で見えます）。古いファームウェアには、このアプリが使う USB TCP モードがありません。ATEN のダウンロードページから更新してください。
 - ビルドには Xcode Command Line Tools（`swiftc`、`cc`）が必要です。Xcode 本体は不要です。
 
 ## ビルド
@@ -38,8 +39,7 @@ make install INSTALL_DIR=~/Applications   # 管理者権限なしの場合
 ## 初回起動
 
 1. CV211 を USB で接続し、`build/CV211 KVM.app` を起動します。
-2. **USB ヘルパーのインストール**：初回だけ管理者パスワードを求められます。macOS 標準のマスストレージドライバから CV211 を切り離すために、root 権限の小さなヘルパーを launchd に登録します。2回目以降はパスワードは不要です。
-3. **リムーバブルボリュームへのアクセス許可**：macOS が「リムーバブルボリューム上のファイルへのアクセス」の許可を求めるので「許可」を押します。CV211 が USB メモリと同じ種類の機器（マスストレージ）として見えるためです。
+2. **リムーバブルボリュームへのアクセス許可**：macOS が「リムーバブルボリューム上のファイルへのアクセス」の許可を求めるので「許可」を押します。アプリは CV211 の `IKVMDISK` ボリュームにファイルを書き込んで、CV211 を USB TCP モードに切り替えるためです。
    - ダイアログが見当たらない場合は「システム設定 → プライバシーとセキュリティ → ファイルとフォルダ → CV211 KVM → リムーバブルボリューム」をオンにします。
    - 許可するまでは接続できません。許可した後に ⌘R で再接続します。
    - アドホック署名なので、アプリをビルドし直すたびにこの許可をもう一度求められます。
@@ -77,15 +77,12 @@ CV211 KVM.app（ユーザー権限）
  ├─ CV211KVM     Swift/AppKit。ログイン、セッション、映像デコード、入力
  │     │ TCP 127.0.0.1:<ランダムポート>
  └─ kvmbridge    USB ⇔ TCP トンネル（IOUSBHost、ユーザー権限）
-       │ USB（ベンダー SCSI コマンド、configuration 2）
-       │          ↑ 接続中だけ MSC ドライバを外す
-       │   usbhelper（root、launchd、127.0.0.1:59211）
+       │ USB（ベンダー SCSI コマンド、PID 0x226D、configuration 2）
        ▼
      CV211（内部に KVM サーバー）
 ```
 
-- **usbhelper**（`bridge/usbhelper.m`）：root で動くのはこれだけです。接続されるとデバイスをキャプチャしてマスストレージドライバを外し、すぐに所有権を手放します。接続が切れるとデバイスをリセットし、仮想ディスクを元に戻します。プロトコル処理は一切行いません。
-- **kvmbridge**（`bridge/kvmbridge.m`）：純正の `libUsbProxy*` の代わりです。デバイスのコマンド口（BOT エンドポイント）に、ベンダー SCSI コマンドで多重化フレームを送受信します。アプリが終了すると自動で終了します。
+- **kvmbridge**（`bridge/kvmbridge.m`）：純正の `libUsbProxy*` の代わりです。接続時に `/Volumes/IKVMDISK` へ `USBTCPON.txt` を書き込みます。すると CV211 が USB につながり直し（PID 0x2285 → 0x226D）、macOS のどのドライバも結び付かないベンダー独自のインターフェースになるので、root 権限なしで開けます。デバイスのコマンド口（BOT エンドポイント）に、ベンダー SCSI コマンドで多重化フレームを送受信します。アプリが終了すると自動で終了します。
 - **app/**
   - `Session.swift`：KN プロトコル（TLS 上の HTTP ログイン、セッションソケット、入力送信）
   - `Crypto.swift`：ログイン用の難読化（OBF）、RSA、独自 DES 変種、AES、RC4 チャネル暗号
@@ -93,12 +90,13 @@ CV211 KVM.app（ユーザー権限）
   - `Keymap.swift`：macOS のキーコード → PS/2 Set 2
   - `KeyboardPanel.swift`：仮想キーボード（US / JIS、テンキー）
   - `DeviceInfo.swift`：デバイスの機能リスト（マウスのホーム位置合わせ、ファームウェアバージョン、ビルド日）
-  - `main.swift`：画面、入力の取り込み、ヘルパーの導入、ブリッジの起動、`--snapshot` 自己診断
+  - `main.swift`：画面、入力の取り込み、ブリッジの起動、`--snapshot` 自己診断
   - `en.lproj` / `ja.lproj`：UI 文字列の翻訳（英語の文字列がキー）とヘルプページ（`Help.html`）
 
 ### 実装上のメモ
 
-- デバイスの KVM サーバーが応答するのは USB configuration 2 のときだけです（純正 Mac 版と同じ）。切り替えるときは、カーネルドライバが再び付かないように `matchInterfaces:NO` を指定し、終了時は configuration 1 に戻してからリセットします。
+- USB TCP モードは、純正の Mac 版クライアント（ファームウェア V1.0.081 同梱）が使っている方式です。書き込んだファイルはボリュームに残りません。
+- デバイスの KVM サーバーが応答するのは USB configuration 2 のときだけです（純正 Mac 版と同じ）。終了時に configuration 1 に戻すと、デバイスはマスストレージのモード（PID 0x2285）に戻り、`IKVMDISK` ボリュームも戻ります。
 - このデバイスは USB リセット後も IN 方向のデータトグルを初期化しないため、新しいセッションの最初の応答パケットが失われることがあります。`kvmbridge` はこれを検出して、コマンドを再送します。
 - USB の認証情報は純正クライアントと同じ固定値（`administrator` / `password`）です。
 - デバイスの TLS は自己署名証明書かつ古い暗号スイートです。通信経路は `127.0.0.1` → USB ケーブルに閉じているので、証明書の検証はしていません。
@@ -118,18 +116,21 @@ make test   # デバイス情報の解析部分を確認するテスト
 
 ## トラブルシューティング
 
-- **ログ**：`~/Library/Logs/CV211 KVM.log`（ブリッジ）、`/var/log/cv211-usbhelper.log`（ヘルパー）
-- **接続できない、タイトルに許可の案内が出る**：上記の「リムーバブルボリューム」の許可を確認してください。
+- **ログ**：`~/Library/Logs/CV211 KVM.log`（ブリッジ）
+- **接続できない、タイトルに許可の案内が出る**：上記の「リムーバブルボリューム」の許可と、`IKVMDISK` ボリュームがマウントされていること（ファームウェア V1.0.081 以降）を確認してください。
 - **映像が来ない、応答がない**：CV211 の USB を抜き差ししてから ⌘R で再接続してください。
 - **映像がずれる、端が切れる**：⌘U（自動調整）を押してください。
 
 ## アンインストール
 
-```sh
-sudo bridge/install-helper.sh --uninstall
-```
+アプリを削除するだけです。ほかには何もインストールしません。
 
-ヘルパーの登録を解除し、`/Library/PrivilegedHelperTools` と `/Library/LaunchDaemons` から削除します。そのあとアプリを削除します。
+以前の版は root 権限の USB ヘルパーをインストールしていました。使っていた場合は削除してください。
+
+```sh
+sudo launchctl bootout system/io.github.tak-55.cv211.usbhelper
+sudo rm -f /Library/PrivilegedHelperTools/io.github.tak-55.cv211.usbhelper /Library/LaunchDaemons/io.github.tak-55.cv211.usbhelper.plist
+```
 
 ## 未対応
 

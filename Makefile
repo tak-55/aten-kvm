@@ -11,10 +11,6 @@ build/kvmbridge: bridge/kvmbridge.m
 	@mkdir -p build
 	$(CC) -o $@ $< $(FW)
 
-build/usbhelper: bridge/usbhelper.m
-	@mkdir -p build
-	$(CC) -o $@ $< $(FW)
-
 build/CV211KVM: $(SWIFT)
 	@mkdir -p build
 	swiftc -O -o $@ $(SWIFT)
@@ -28,15 +24,14 @@ build/AppIcon.icns: scripts/make-icon.swift
 	done
 	iconutil -c icns -o $@ build/AppIcon.iconset
 
-$(APP_TARGET): build/CV211KVM build/kvmbridge build/usbhelper build/AppIcon.icns app/Info.plist bridge/install-helper.sh bridge/io.github.tak-55.cv211.usbhelper.plist $(wildcard app/*.lproj/*)
+$(APP_TARGET): build/CV211KVM build/kvmbridge build/AppIcon.icns app/Info.plist $(wildcard app/*.lproj/*)
 	rm -rf "$(APP)"
 	mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
 	cp app/Info.plist "$(APP)/Contents/"
 	cp build/CV211KVM build/kvmbridge "$(APP)/Contents/MacOS/"
-	cp build/usbhelper bridge/install-helper.sh bridge/io.github.tak-55.cv211.usbhelper.plist "$(APP)/Contents/Resources/"
 	cp build/AppIcon.icns "$(APP)/Contents/Resources/"
 	cp -R app/en.lproj app/ja.lproj "$(APP)/Contents/Resources/"
-	codesign --force --sign - "$(APP)/Contents/MacOS/kvmbridge" "$(APP)/Contents/Resources/usbhelper"
+	codesign --force --sign - "$(APP)/Contents/MacOS/kvmbridge"
 	codesign --force --sign - "$(APP)"
 	touch "$(APP)"
 
