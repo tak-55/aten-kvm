@@ -102,6 +102,10 @@ final class KVMSession {
     let decoder = AspeedDecoder()
     private(set) var remoteW = 0, remoteH = 0
     private var rate = 0, firstRequest = true, noSignal = false
+    /// Mode reports (~1/s) since the last video request. Like the vendor client (af.java, aa >= 3), re-request
+    /// video on every 4th unchanged report: after a mode switch (e.g. in the BIOS) the device can send one frame
+    /// and then stall until it gets a new request.
+    private var reportsSinceRequest = 0
     private var vm = VirtualMedia(), image: FileHandle?, imageName = ""
     private(set) var mediaReads = 0  // read requests served since the last mount (for --snapshot --mount)
     private let vmLock = NSLock()  // vm/image: device messages on the session thread, mount/unmount from the UI
@@ -216,6 +220,7 @@ final class KVMSession {
         var b: [UInt8] = [0x56, 0x0E, 0, 2] + le16(remoteH) + le16(originY) + le16(remoteW) + le16(originX) + le16(75) + le16(rate)
         b += le16(firstRequest ? 0x80 : 0) + [10, 0, 0x58, 0x45, 0, 0] + le16(0) + le16(1) + [3, 0]
         firstRequest = false
+        reportsSinceRequest = 0
         send([30, 0x60] + b)
     }
 
@@ -416,7 +421,11 @@ final class KVMSession {
             return
         }
         noSignal = false
-        guard r != 255, w > 0, h > 0, w != remoteW || h != remoteH || r != rate else { return }
+        guard r != 255, w > 0, h > 0 else { return }
+        if w == remoteW, h == remoteH, r == rate {  // unchanged; m[9] != 0 skips the watchdog, as in the vendor client
+            if m[9] == 0 { reportsSinceRequest += 1; if reportsSinceRequest > 3 { videoRequest() } }
+            return
+        }
         remoteW = w; remoteH = h; rate = r
         decoder.resize(w, h)
         onResolution?(w, h)
