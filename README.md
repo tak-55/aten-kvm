@@ -1,122 +1,132 @@
 # CV211 KVM for macOS
 
-ATEN CV211 / CV211CP（USB ラップトップ KVM コンソールアダプタ）を macOS で使うためのネイティブクライアントです。
-純正の Java クライアントは USB 部分の JNI ライブラリが x86_64 専用で、さらに同梱されていない dylib に依存しているため、Apple Silicon の Mac では動きません。
-このアプリは Java を使わず、Swift と IOUSBHost でプロトコルを実装し直しています。
+English | [日本語](README.ja.md)
 
-## 機能
+A native macOS client for the ATEN CV211 / CV211CP USB laptop KVM console adapter.
+The vendor's Java client does not work on Apple Silicon Macs: its USB JNI library is x86_64-only and links a dylib that is not shipped.
+This app re-implements the protocol in Swift and IOUSBHost, without Java.
 
-- 接続先の画面表示（ASPEED JPEG/VQ 映像のデコード、解像度の自動追従、ウィンドウに合わせた拡大縮小）
-- キーボード入力（PS/2 Set 2。JIS キーボード対応、Command キーは Windows キーとして送信）
-- マウス入力（絶対座標、左右中ボタン、ホイール）
-- Ctrl+Alt+Del の送信
-- 仮想キーボード（PC 配列。US / JIS 切り替え、テンキー付き）：Win キー、F1〜F12、PrintScreen、Pause、Alt+Tab など、Mac 側で取られてしまうキーや Mac のキーボードにないキーを送れます
-- 映像の自動調整（Auto Sync）：映像が上下左右にずれたり端が切れたりしたときに使います
+## Features
 
-## 動作環境
+- Remote screen (ASPEED JPEG/VQ video decoding, automatic resolution tracking, scales with the window)
+- Keyboard input (PS/2 Set 2; JIS keyboards supported; the Command key is sent as the Windows key)
+- Mouse input (absolute position, left/right/middle buttons, wheel)
+- Send Ctrl+Alt+Del
+- Virtual keyboard (PC layout, US / JIS, numeric keypad): sends keys macOS keeps for itself or that a Mac keyboard lacks, such as Win, F1–F12, PrintScreen, Pause and Alt+Tab
+- Video Auto Sync: fixes a picture that is shifted or cropped at the edges
+- English and Japanese UI (follows the macOS language setting) and built-in help
 
-- macOS 13 以降（Apple Silicon で動作確認）
-- ビルドには Xcode Command Line Tools（`swiftc`、`cc`）が必要です。Xcode 本体は不要です。
+## Requirements
 
-## ビルド
+- macOS 13 or later (tested on Apple Silicon)
+- Building needs the Xcode Command Line Tools (`swiftc`, `cc`); full Xcode is not required.
+
+## Build
 
 ```sh
 make
 ```
 
-`build/CV211 KVM.app` が生成されます。署名はアドホック署名です。
+This produces `build/CV211 KVM.app` (ad-hoc signed).
 
-## 初回起動
+## First launch
 
-1. CV211 を USB で接続し、`build/CV211 KVM.app` を起動します。
-2. **USB ヘルパーのインストール**：初回だけ管理者パスワードを求められます。macOS 標準のマスストレージドライバから CV211 を切り離すために、root 権限の小さなヘルパーを launchd に登録します。2回目以降はパスワードは不要です。
-3. **リムーバブルボリュームへのアクセス許可**：macOS が「リムーバブルボリューム上のファイルへのアクセス」の許可を求めるので「許可」を押します。CV211 が USB メモリと同じ種類の機器（マスストレージ）として見えるためです。
-   - ダイアログが見当たらない場合は「システム設定 → プライバシーとセキュリティ → ファイルとフォルダ → CV211 KVM → リムーバブルボリューム」をオンにします。
-   - 許可するまでは接続できません。許可した後に ⌘R で再接続します。
-   - アドホック署名なので、アプリをビルドし直すたびにこの許可をもう一度求められます。
+1. Connect the CV211 over USB and open `build/CV211 KVM.app`.
+2. **Install the USB helper**: you are asked for an administrator password once. It registers a small root helper with launchd that detaches the macOS mass-storage driver from the CV211. Later launches need no password.
+3. **Allow access to removable volumes**: macOS asks whether the app may access files on removable volumes, because the CV211 appears as a USB storage (mass-storage) device. Click **Allow**.
+   - If you do not see the prompt, turn on System Settings → Privacy & Security → Files and Folders → CV211 KVM → Removable Volumes.
+   - The app cannot connect until access is allowed. After allowing it, reconnect with ⌘R.
+   - Because the app is ad-hoc signed, macOS asks again after every rebuild.
 
-## 使い方
+## Usage
 
-| 操作 | メニュー | ショートカット |
+| Action | Menu | Shortcut |
 |---|---|---|
-| 仮想キーボードの表示／非表示 | キーボード | ⌘K |
-| Ctrl+Alt+Del を送信 | キーボード | — |
-| 再接続 | キーボード | ⌘R |
-| 映像の自動調整 | 映像 | ⌘U |
-| 終了 | CV211 KVM | ⌘Q |
+| Show / hide the virtual keyboard | Keyboard | ⌘K |
+| Send Ctrl+Alt+Del | Keyboard | — |
+| Reconnect | Keyboard | ⌘R |
+| Auto Sync | Video | ⌘U |
+| Help | Help | ⌘? |
+| Show log file | Help | — |
+| Quit | CV211 KVM | ⌘Q |
 
-- ウィンドウが前面にあるとき、キーボードとマウスの操作は接続先に送られます。
-- ウィンドウからフォーカスが外れると、押したままのキーはすべて解放されます。
-- 自動調整の結果はデバイス側に保存されるので、接続し直しても調整し直す必要はありません。
+- While the window is in front, keyboard and mouse input goes to the target.
+- When the window loses focus, all keys still held down are released.
+- The Auto Sync result is stored in the device, so you do not need to repeat it after reconnecting.
 
-### 仮想キーボード
+### Virtual keyboard
 
-- キーボード → 仮想キーボード（⌘K）で表示を切り替えます。表示中はメニューにチェックが付きます。
-- パネルをクリックしても KVM ウィンドウのフォーカスは移らないので、物理キーボードと併用できます。
-- Ctrl / Alt / Shift / Win は押すとロックされ、次に押したキーと組み合わせて送られます（送信後に自動で解除）。
-- 下段のボタンで Ctrl+Alt+Del、Ctrl+Shift+Esc、Alt+Tab、Alt+F4、Win+L、Win+R を1クリックで送れます。
-- パネル上部で US / JIS 配列とテンキーの表示を切り替えられます。どちらも次回以降も保持されます。
-- 配列の切り替えはパネルの刻印と JIS 固有キー（半/全、¥、ろ、英数、無変換、変換、かな）の有無を変えるだけです。接続先 OS のキーボード設定も同じ配列にしてください。
+- Toggle it with Keyboard → Virtual Keyboard (⌘K); the menu item is checked while it is shown.
+- Clicking the panel does not take focus away from the KVM window, so you can use it together with your keyboard.
+- Ctrl / Alt / Shift / Win latch and combine with the next key you click; they are released after sending.
+- The bottom row sends Ctrl+Alt+Del, Ctrl+Shift+Esc, Alt+Tab, Alt+F4, Win+L and Win+R in one click.
+- The top of the panel switches between US / JIS layouts and shows or hides the numeric keypad; both choices are remembered.
+- The layout switch only changes the key legends and adds the JIS-only keys (半/全, ¥, ろ, 英数, 無変換, 変換, かな). Set the target OS to the same keyboard layout.
 
-## 構成
+## Architecture
 
 ```
-CV211 KVM.app（ユーザー権限）
- ├─ CV211KVM     Swift/AppKit。ログイン、セッション、映像デコード、入力
- │     │ TCP 127.0.0.1:<ランダムポート>
- └─ kvmbridge    USB ⇔ TCP トンネル（IOUSBHost、ユーザー権限）
-       │ USB（ベンダー SCSI コマンド、configuration 2）
-       │          ↑ 接続中だけ MSC ドライバを外す
-       │   usbhelper（root、launchd、127.0.0.1:59211）
+CV211 KVM.app (user privileges)
+ ├─ CV211KVM     Swift/AppKit: login, session, video decoding, input
+ │     │ TCP 127.0.0.1:<random port>
+ └─ kvmbridge    USB <-> TCP tunnel (IOUSBHost, user privileges)
+       │ USB (vendor SCSI commands, configuration 2)
+       │          ↑ mass-storage driver detached only while connected
+       │   usbhelper (root, launchd, 127.0.0.1:59211)
        ▼
-     CV211（内部に KVM サーバー）
+     CV211 (embedded KVM server)
 ```
 
-- **usbhelper**（`bridge/usbhelper.m`）：root で動くのはこれだけです。接続されるとデバイスをキャプチャしてマスストレージドライバを外し、すぐに所有権を手放します。接続が切れるとデバイスをリセットし、仮想ディスクを元に戻します。プロトコル処理は一切行いません。
-- **kvmbridge**（`bridge/kvmbridge.m`）：純正の `libUsbProxy*` の代わりです。デバイスのコマンド口（BOT エンドポイント）に、ベンダー SCSI コマンドで多重化フレームを送受信します。アプリが終了すると自動で終了します。
+- **usbhelper** (`bridge/usbhelper.m`): the only part running as root. On connect it captures the device to detach the mass-storage driver and immediately gives up ownership; on disconnect it resets the device so the virtual disk comes back. It does no protocol work.
+- **kvmbridge** (`bridge/kvmbridge.m`): replaces the vendor `libUsbProxy*`. It exchanges multiplexed frames with the device's Bulk-Only Transport endpoints using vendor SCSI commands, and exits when the app exits.
 - **app/**
-  - `Session.swift`：KN プロトコル（TLS 上の HTTP ログイン、セッションソケット、入力送信）
-  - `Crypto.swift`：ログイン用の難読化（OBF）、RSA、独自 DES 変種、AES、RC4 チャネル暗号
-  - `Aspeed.swift`：ASPEED AST2xxx の映像デコーダ
-  - `Keymap.swift`：macOS のキーコード → PS/2 Set 2
-  - `KeyboardPanel.swift`：仮想キーボード（US / JIS、テンキー）
-  - `main.swift`：画面、入力の取り込み、ヘルパーの導入、ブリッジの起動、`--snapshot` 自己診断
+  - `Session.swift`: the KN protocol (HTTP login over TLS, session socket, input)
+  - `Crypto.swift`: login obfuscation (OBF), RSA, the vendor DES variant, AES, RC4 channel crypto
+  - `Aspeed.swift`: ASPEED AST2xxx video decoder
+  - `Keymap.swift`: macOS key codes → PS/2 Set 2
+  - `KeyboardPanel.swift`: virtual keyboard (US / JIS, numeric keypad)
+  - `main.swift`: window, input capture, helper install, bridge launch, `--snapshot` self-check
+  - `en.lproj` / `ja.lproj`: UI string translations (English strings are the keys) and help pages (`Help.html`)
 
-### 実装上のメモ
+### Implementation notes
 
-- デバイスの KVM サーバーが応答するのは USB configuration 2 のときだけです（純正 Mac 版と同じ）。切り替えるときは、カーネルドライバが再び付かないように `matchInterfaces:NO` を指定し、終了時は configuration 1 に戻してからリセットします。
-- このデバイスは USB リセット後も IN 方向のデータトグルを初期化しないため、新しいセッションの最初の応答パケットが失われることがあります。`kvmbridge` はこれを検出して、コマンドを再送します。
-- USB の認証情報は純正クライアントと同じ固定値（`administrator` / `password`）です。
-- デバイスの TLS は自己署名証明書かつ古い暗号スイートです。通信経路は `127.0.0.1` → USB ケーブルに閉じているので、証明書の検証はしていません。
+- The device's KVM server only answers in USB configuration 2 (as in the vendor Mac client). The switch uses `matchInterfaces:NO` so the kernel driver does not re-attach, and on close the device goes back to configuration 1 before it is reset.
+- The device does not reset its IN data toggle on USB reset, so the first response packet of a new session can be lost. `kvmbridge` detects this and retries the command.
+- USB credentials are the same fixed values as in the vendor client (`administrator` / `password`).
+- The device's TLS uses a self-signed certificate and old cipher suites. The path is `127.0.0.1` → USB cable only, so the certificate is not verified.
 
-## 自己診断
+## Self-check
 
 ```sh
 "build/CV211 KVM.app/Contents/MacOS/CV211KVM" --snapshot /tmp/screen.png
 "build/CV211 KVM.app/Contents/MacOS/CV211KVM" --snapshot /tmp/screen.png --autosync
 ```
 
-GUI を出さずに接続し、受信した映像を PNG に保存します。`--autosync` を付けると、自動調整を行ってから保存します。
+Connects without a GUI and saves the received picture as PNG. With `--autosync` it runs Auto Sync first.
 
-## トラブルシューティング
+## Troubleshooting
 
-- **ログ**：`~/Library/Logs/CV211 KVM.log`（ブリッジ）、`/var/log/cv211-usbhelper.log`（ヘルパー）
-- **接続できない、タイトルに許可の案内が出る**：上記の「リムーバブルボリューム」の許可を確認してください。
-- **映像が来ない、応答がない**：CV211 の USB を抜き差ししてから ⌘R で再接続してください。
-- **映像がずれる、端が切れる**：⌘U（自動調整）を押してください。
+- **Logs**: `~/Library/Logs/CV211 KVM.log` (bridge), `/var/log/cv211-usbhelper.log` (helper)
+- **Cannot connect / the title asks for access**: check the removable-volumes permission above.
+- **No picture or no response**: unplug and replug the CV211, then reconnect with ⌘R.
+- **Picture shifted or cropped**: press ⌘U (Auto Sync).
 
-## アンインストール
+## Uninstall
 
 ```sh
 sudo bridge/install-helper.sh --uninstall
 ```
 
-ヘルパーの登録を解除し、`/Library/PrivilegedHelperTools` と `/Library/LaunchDaemons` から削除します。そのあとアプリを削除します。
+This unregisters the helper and removes it from `/Library/PrivilegedHelperTools` and `/Library/LaunchDaemons`. Then delete the app.
 
-## 未対応
+## Not supported
 
-- マウス同期、仮想メディア、録画など、純正クライアントのその他の機能
-- 映像位置の手動調整：純正版と同じくビデオ要求の原点を変える方式で試しましたが、このデバイスでは画像が動かなかったため入れていません。
+- Mouse sync, virtual media, recording and other features of the vendor client
+- Manual video position: tried the vendor approach (changing the origin in the video request), but the picture did not move on this device, so it is not included.
+
+## Disclaimer
+
+This is an unofficial client. It is not affiliated with or endorsed by ATEN International Co., Ltd. ATEN and CV211 are trademarks of their respective owners.
 
 ---
 

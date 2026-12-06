@@ -85,7 +85,7 @@ final class KeyboardPanel: NSPanel {
         self.send = send
         super.init(contentRect: .zero, styleMask: [.titled, .closable, .utilityWindow, .nonactivatingPanel],
                    backing: .buffered, defer: false)
-        title = "仮想キーボード"
+        title = L("Virtual Keyboard")
         isFloatingPanel = true
         becomesKeyOnlyIfNeeded = true  // clicks don't steal focus from the KVM window
         hidesOnDeactivate = false
@@ -115,7 +115,7 @@ final class KeyboardPanel: NSPanel {
         picker.selectedSegment = isJIS ? 1 : 0
         picker.controlSize = .small
         picker.refusesFirstResponder = true
-        let numpad = NSButton(checkboxWithTitle: "テンキー", target: self, action: #selector(numpadChanged(_:)))
+        let numpad = NSButton(checkboxWithTitle: L("Numeric Keypad"), target: self, action: #selector(numpadChanged(_:)))
         numpad.state = showsNumpad ? .on : .off
         numpad.controlSize = .small
         numpad.refusesFirstResponder = true

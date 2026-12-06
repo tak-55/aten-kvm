@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CV211 KVM Help</title>
+<style>
+  :root { color-scheme: light dark; --fg: #1d1d1f; --muted: #6e6e73; --bg: #fff; --line: #d2d2d7; --code: #f5f5f7; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #f5f5f7; --muted: #a1a1a6; --bg: #1d1d1f; --line: #424245; --code: #2c2c2e; } }
+  body { font: 15px/1.6 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--fg); background: var(--bg); max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 26px; margin-bottom: 4px; } h2 { font-size: 19px; margin-top: 32px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+  .lead { color: var(--muted); margin-top: 0; }
+  table { border-collapse: collapse; width: 100%; } td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  kbd, code { background: var(--code); border-radius: 4px; padding: 1px 5px; font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .note { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>CV211 KVM Help</h1>
+<p class="lead">Native macOS client for the ATEN CV211 / CV211CP USB laptop KVM console adapter.</p>
+
+<h2>Getting started</h2>
+<ol>
+  <li>Connect the CV211 to your Mac over USB and to the target computer (VGA + USB), then open CV211 KVM.</li>
+  <li><b>Install the USB helper</b> (first launch only). macOS asks for an administrator password once. The helper detaches the macOS mass-storage driver from the CV211 while you are connected.</li>
+  <li><b>Allow access to removable volumes.</b> The CV211 looks like a USB storage device to macOS, so macOS asks whether CV211 KVM may access removable volumes. Click <b>Allow</b>.<br>
+    <span class="note">No prompt? Open System Settings › Privacy &amp; Security › Files and Folders › CV211 KVM and turn on Removable Volumes, then reconnect with <kbd>⌘R</kbd>.</span></li>
+</ol>
+
+<h2>Menus and shortcuts</h2>
+<table>
+  <tr><th>Action</th><th>Menu</th><th>Shortcut</th></tr>
+  <tr><td>Show / hide the virtual keyboard</td><td>Keyboard</td><td><kbd>⌘K</kbd></td></tr>
+  <tr><td>Send Ctrl+Alt+Del</td><td>Keyboard</td><td>—</td></tr>
+  <tr><td>Reconnect</td><td>Keyboard</td><td><kbd>⌘R</kbd></td></tr>
+  <tr><td>Auto Sync (fix a shifted or cropped picture)</td><td>Video</td><td><kbd>⌘U</kbd></td></tr>
+  <tr><td>This help</td><td>Help</td><td><kbd>⌘?</kbd></td></tr>
+  <tr><td>Show the log file</td><td>Help</td><td>—</td></tr>
+</table>
+<p>While the KVM window is in front, your keyboard and mouse control the target. Keys still held down are released when the window loses focus. The Command key is sent as the Windows key.</p>
+
+<h2>Virtual keyboard</h2>
+<ul>
+  <li>Sends keys that macOS keeps for itself or that a Mac keyboard lacks: Win, F1–F12, PrintScreen, Pause, Alt+Tab, and so on.</li>
+  <li>Ctrl, Alt, Shift and Win latch: click one, then click a key; the modifier is released afterwards.</li>
+  <li>The bottom row sends common combinations in one click (Ctrl+Alt+Del, Ctrl+Shift+Esc, Alt+Tab, Alt+F4, Win+L, Win+R).</li>
+  <li>Switch between <b>US</b> and <b>JIS</b> layouts and show the <b>numeric keypad</b> at the top of the panel. Both choices are remembered. Set the target OS to the same keyboard layout.</li>
+  <li>Clicking the panel does not take focus away from the KVM window.</li>
+</ul>
+
+<h2>Auto Sync</h2>
+<p>If the picture is shifted or its edges are cut off, choose Video › Auto Sync (<kbd>⌘U</kbd>). The CV211 re-measures the VGA signal; the result is stored in the device, so you do not need to repeat it after reconnecting.</p>
+
+<h2>Troubleshooting</h2>
+<ul>
+  <li><b>The title says it cannot open the USB device</b> — allow access to removable volumes (see Getting started), then <kbd>⌘R</kbd>.</li>
+  <li><b>No picture or no response</b> — unplug and replug the CV211, then reconnect with <kbd>⌘R</kbd>.</li>
+  <li><b>“No signal”</b> — the target is off, asleep or its video cable is disconnected.</li>
+  <li><b>Logs</b> — Help › Show Log File (<code>~/Library/Logs/CV211 KVM.log</code>); the helper logs to <code>/var/log/cv211-usbhelper.log</code>.</li>
+</ul>
+
+<h2>Uninstalling</h2>
+<p>Remove the helper, then delete the app:</p>
+<p><code>sudo "CV211 KVM.app/Contents/Resources/install-helper.sh" --uninstall</code></p>
+
+<h2>About</h2>
+<p class="note">Unofficial client. Not affiliated with or endorsed by ATEN International Co., Ltd. ATEN and CV211 are trademarks of their respective owners. © tak-55</p>
+</body>
+</html>

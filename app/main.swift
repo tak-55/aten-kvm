@@ -5,6 +5,9 @@ import ImageIO
 import UniformTypeIdentifiers
 
 let helperLabel = "io.github.tak-55.cv211.usbhelper"
+
+/// Localized UI string; English is the key, translations live in <lang>.lproj/Localizable.strings.
+func L(_ key: String) -> String { NSLocalizedString(key, comment: "") }
 let helperPlist = "/Library/LaunchDaemons/\(helperLabel).plist"
 
 func makeImage(_ d: AspeedDecoder) -> CGImage? {
@@ -67,7 +70,7 @@ enum Setup {
         while !seen.contains("READY"), Date() < deadline, p.isRunning {
             seen += String(decoding: out.fileHandleForReading.availableData, as: UTF8.self)
         }
-        guard seen.contains("READY") else { p.terminate(); throw KVMError.io("kvmbridge が起動しません（ログ: \(logURL.path)）") }
+        guard seen.contains("READY") else { p.terminate(); throw KVMError.io(String(format: L("kvmbridge did not start (log: %@)"), logURL.path)) }
         return (p, port)
     }
 }
@@ -184,18 +187,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let main = NSMenu()
         let appItem = NSMenuItem(); main.addItem(appItem)
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "CV211 KVM を終了", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: L("About CV211 KVM"), action: #selector(about), keyEquivalent: "")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: L("Hide CV211 KVM"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: L("Quit CV211 KVM"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         let kItem = NSMenuItem(); main.addItem(kItem)
-        let k = NSMenu(title: "キーボード")
-        k.addItem(withTitle: "仮想キーボード", action: #selector(toggleKeyboard), keyEquivalent: "k")
-        k.addItem(withTitle: "Ctrl+Alt+Del を送信", action: #selector(ctrlAltDel), keyEquivalent: "")
-        k.addItem(withTitle: "再接続", action: #selector(reconnect), keyEquivalent: "r")
+        let k = NSMenu(title: L("Keyboard"))
+        k.addItem(withTitle: L("Virtual Keyboard"), action: #selector(toggleKeyboard), keyEquivalent: "k")
+        k.addItem(withTitle: L("Send Ctrl+Alt+Del"), action: #selector(ctrlAltDel), keyEquivalent: "")
+        k.addItem(withTitle: L("Reconnect"), action: #selector(reconnect), keyEquivalent: "r")
         kItem.submenu = k
         let vItem = NSMenuItem(); main.addItem(vItem)
-        let v = NSMenu(title: "映像")
-        v.addItem(withTitle: "自動調整（Auto Sync）", action: #selector(autoSync), keyEquivalent: "u")
+        let v = NSMenu(title: L("Video"))
+        v.addItem(withTitle: L("Auto Sync"), action: #selector(autoSync), keyEquivalent: "u")
         vItem.submenu = v
+        let hItem = NSMenuItem(); main.addItem(hItem)
+        let h = NSMenu(title: L("Help"))
+        h.addItem(withTitle: L("CV211 KVM Help"), action: #selector(showHelp), keyEquivalent: "?")
+        h.addItem(withTitle: L("Show Log File"), action: #selector(showLog), keyEquivalent: "")
+        hItem.submenu = h
+        NSApp.helpMenu = h
         NSApp.mainMenu = main
     }
 
@@ -204,9 +217,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func connect() {
         if !FileManager.default.fileExists(atPath: helperPlist) {
             let a = NSAlert()
-            a.messageText = "USB ヘルパーのインストール"
-            a.informativeText = "CV211 の USB を使うために、小さなヘルパーを一度だけインストールします（管理者パスワードが必要です）。以降はパスワード不要で起動できます。"
-            a.addButton(withTitle: "インストール"); a.addButton(withTitle: "終了")
+            a.messageText = L("Install USB Helper")
+            a.informativeText = L("To use the CV211 over USB, a small helper is installed once (requires an administrator password). After that the app starts without a password.")
+            a.addButton(withTitle: L("Install")); a.addButton(withTitle: L("Quit"))
             guard a.runModal() == .alertFirstButtonReturn, Setup.installHelper() else { NSApp.terminate(nil); return }
         }
         do {
@@ -236,6 +249,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         connect()
     }
 
+    @objc func about() {
+        let credits = NSAttributedString(string: L("Unofficial client. Not affiliated with or endorsed by ATEN International Co., Ltd. ATEN and CV211 are trademarks of their respective owners."),
+                                         attributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.secondaryLabelColor])
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Bundled HTML help, in the user's language (en.lproj / ja.lproj).
+    @objc func showHelp() {
+        if let url = Bundle.main.url(forResource: "Help", withExtension: "html") { NSWorkspace.shared.open(url) }
+    }
+
+    @objc func showLog() {
+        if !FileManager.default.fileExists(atPath: logURL.path) { FileManager.default.createFile(atPath: logURL.path, contents: nil) }
+        NSWorkspace.shared.open(logURL)
+    }
+
     @objc func ctrlAltDel() { session?.sendScancodes(Keymap.ctrlAltDel) }
 
     lazy var keyboard = KeyboardPanel { [weak self] in self?.session?.sendScancodes($0) }
@@ -256,7 +286,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
     @objc func autoSync() {
         guard let s = session else { return }
-        s.autoSync(); status("自動調整中…")
+        s.autoSync(); status(L("Auto syncing…"))
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self.status("\(s.remoteW)×\(s.remoteH)") }
     }
     func windowDidResignKey(_ n: Notification) { view.releaseAll() }

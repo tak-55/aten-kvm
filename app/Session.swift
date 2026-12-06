@@ -42,7 +42,7 @@ private final class SyncTLS {
         if sem.wait(timeout: .now() + 30) == .timedOut {
             conn.cancel()
             // the bridge blocks in IOServiceOpen until macOS' Removable Volumes consent is answered
-            throw KVMError.io("USB に接続できません。macOS の「リムーバブルボリューム」アクセス許可ダイアログが出ていれば「許可」を押し、⌘R で再接続してください")
+            throw KVMError.io(L("Cannot open the USB device. If macOS asks for access to removable volumes, click Allow, then reconnect with ⌘R."))
         }
         if let f = failure { conn.cancel(); throw KVMError.io("TLS: \(f)") }
         conn.stateUpdateHandler = nil
@@ -111,7 +111,7 @@ final class KVMSession {
 
     func start() {
         Thread { [self] in
-            do { try run() } catch { if running { onStatus?("切断: \(error)") } }
+            do { try run() } catch { if running { onStatus?(String(format: L("Disconnected: %@"), "\(error)")) } }
             stop()
         }.start()
     }
@@ -294,10 +294,10 @@ final class KVMSession {
     // MARK: inbound loop
 
     private func run() throws {
-        onStatus?("ログイン中…")
+        onStatus?(L("Logging in…"))
         try login()
         try connectPlain()
-        onStatus?("接続中…")
+        onStatus?(L("Connecting…"))
         var frame: [UInt8] = [], frames = 0
         while running {
             let h = try recv(2)
@@ -339,7 +339,7 @@ final class KVMSession {
         let w = Int(m[0]) | Int(m[1]) << 8, h = Int(m[2]) | Int(m[3]) << 8, r = Int(m[8])
         originX = Int(Int16(bitPattern: UInt16(m[4]) | UInt16(m[5]) << 8))
         originY = Int(Int16(bitPattern: UInt16(m[6]) | UInt16(m[7]) << 8))
-        if r == 0 { onStatus?("信号なし"); return }
+        if r == 0 { onStatus?(L("No signal")); return }
         guard r != 255, w > 0, h > 0, w != remoteW || h != remoteH || r != rate else { return }
         remoteW = w; remoteH = h; rate = r
         decoder.resize(w, h)
@@ -355,7 +355,7 @@ final class KVMSession {
         case 10:  // login result
             guard p.count >= 6 else { return }
             let code = Int32(bitPattern: UInt32(p[2]) << 24 | UInt32(p[3]) << 16 | UInt32(p[4]) << 8 | UInt32(p[5]))
-            if code < 0 { throw KVMError.protocolError("ログイン失敗: \(String(decoding: p[6...], as: UTF8.self))") }
+            if code < 0 { throw KVMError.protocolError(String(format: L("Login failed: %@"), String(decoding: p[6...], as: UTF8.self))) }
             if code == 0x0100_003E {
                 rekey(p[6..<134])
             } else if code == 0x0100_003C || code == 0x0100_003D {

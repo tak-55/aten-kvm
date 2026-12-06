@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CV211 KVM ヘルプ</title>
+<style>
+  :root { color-scheme: light dark; --fg: #1d1d1f; --muted: #6e6e73; --bg: #fff; --line: #d2d2d7; --code: #f5f5f7; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #f5f5f7; --muted: #a1a1a6; --bg: #1d1d1f; --line: #424245; --code: #2c2c2e; } }
+  body { font: 15px/1.7 -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif; color: var(--fg); background: var(--bg); max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 26px; margin-bottom: 4px; } h2 { font-size: 19px; margin-top: 32px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+  .lead { color: var(--muted); margin-top: 0; }
+  table { border-collapse: collapse; width: 100%; } td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  kbd, code { background: var(--code); border-radius: 4px; padding: 1px 5px; font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .note { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>CV211 KVM ヘルプ</h1>
+<p class="lead">ATEN CV211 / CV211CP（USB ラップトップ KVM コンソールアダプタ）用の macOS ネイティブクライアントです。</p>
+
+<h2>はじめに</h2>
+<ol>
+  <li>CV211 を Mac の USB と接続先のコンピュータ（VGA と USB）につなぎ、CV211 KVM を起動します。</li>
+  <li><b>USB ヘルパーのインストール</b>（初回のみ）：管理者パスワードを一度だけ求められます。接続している間、macOS のマスストレージドライバを CV211 から切り離すための小さなヘルパーです。</li>
+  <li><b>リムーバブルボリュームへのアクセスを許可</b>：CV211 は macOS から USB ストレージに見えるため、アクセス許可を求められます。「許可」を押してください。<br>
+    <span class="note">ダイアログが出ない場合は「システム設定 › プライバシーとセキュリティ › ファイルとフォルダ › CV211 KVM」で「リムーバブルボリューム」をオンにし、<kbd>⌘R</kbd> で再接続します。</span></li>
+</ol>
+
+<h2>メニューとショートカット</h2>
+<table>
+  <tr><th>操作</th><th>メニュー</th><th>ショートカット</th></tr>
+  <tr><td>仮想キーボードの表示／非表示</td><td>キーボード</td><td><kbd>⌘K</kbd></td></tr>
+  <tr><td>Ctrl+Alt+Del を送信</td><td>キーボード</td><td>—</td></tr>
+  <tr><td>再接続</td><td>キーボード</td><td><kbd>⌘R</kbd></td></tr>
+  <tr><td>自動調整（映像のずれ・端の欠けを直す）</td><td>映像</td><td><kbd>⌘U</kbd></td></tr>
+  <tr><td>このヘルプ</td><td>ヘルプ</td><td><kbd>⌘?</kbd></td></tr>
+  <tr><td>ログファイルを表示</td><td>ヘルプ</td><td>—</td></tr>
+</table>
+<p>KVM ウィンドウが前面にある間、キーボードとマウスは接続先を操作します。ウィンドウからフォーカスが外れると、押したままのキーは解放されます。Command キーは Windows キーとして送られます。</p>
+
+<h2>仮想キーボード</h2>
+<ul>
+  <li>Mac 側で取られてしまうキーや Mac のキーボードにないキー（Win、F1〜F12、PrintScreen、Pause、Alt+Tab など）を送れます。</li>
+  <li>Ctrl / Alt / Shift / Win は押すとロックされ、次に押したキーと組み合わせて送られます。送信後は自動で解除されます。</li>
+  <li>下段のボタンで Ctrl+Alt+Del、Ctrl+Shift+Esc、Alt+Tab、Alt+F4、Win+L、Win+R を1クリックで送れます。</li>
+  <li>パネル上部で <b>US / JIS</b> 配列と<b>テンキー</b>の表示を切り替えられます。設定は保持されます。接続先 OS のキーボード設定も同じ配列にしてください。</li>
+  <li>パネルをクリックしても KVM ウィンドウのフォーカスは移りません。</li>
+</ul>
+
+<h2>自動調整</h2>
+<p>映像がずれたり端が切れたりしたら、映像 › 自動調整（<kbd>⌘U</kbd>）を選びます。CV211 が VGA 信号を測り直します。結果はデバイスに保存されるので、再接続後にやり直す必要はありません。</p>
+
+<h2>トラブルシューティング</h2>
+<ul>
+  <li><b>タイトルに USB に接続できないと表示される</b>：リムーバブルボリュームへのアクセスを許可し（「はじめに」参照）、<kbd>⌘R</kbd> を押します。</li>
+  <li><b>映像が出ない・反応しない</b>：CV211 の USB を抜き差ししてから <kbd>⌘R</kbd> で再接続します。</li>
+  <li><b>「信号なし」</b>：接続先の電源が入っていない、スリープ中、または映像ケーブルが外れています。</li>
+  <li><b>ログ</b>：ヘルプ › ログファイルを表示（<code>~/Library/Logs/CV211 KVM.log</code>）。ヘルパーのログは <code>/var/log/cv211-usbhelper.log</code> です。</li>
+</ul>
+
+<h2>アンインストール</h2>
+<p>ヘルパーを削除してから、アプリを削除します。</p>
+<p><code>sudo "CV211 KVM.app/Contents/Resources/install-helper.sh" --uninstall</code></p>
+
+<h2>このアプリについて</h2>
+<p class="note">非公式クライアントです。ATEN International Co., Ltd. とは関係がなく、同社の承認も受けていません。ATEN および CV211 は各社の商標です。© tak-55</p>
+</body>
+</html>
