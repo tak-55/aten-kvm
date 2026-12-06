@@ -10,7 +10,7 @@ This app re-implements the protocol in Swift and IOUSBHost, without Java.
 
 - Remote screen (ASPEED JPEG/VQ video decoding, automatic resolution tracking, scales with the window)
 - Keyboard input (PS/2 Set 2; JIS keyboards supported; the Command key is sent as the Windows key)
-- Mouse input (absolute position, left/right/middle buttons, wheel)
+- Mouse input (absolute position, left/right/middle buttons, wheel) and Mouse Sync for a pointer that drifts
 - Send Ctrl+Alt+Del
 - Virtual keyboard (PC layout, US / JIS, numeric keypad): sends keys macOS keeps for itself or that a Mac keyboard lacks, such as Win, F1–F12, PrintScreen, Pause and Alt+Tab
 - Video Auto Sync: fixes a picture that is shifted or cropped at the edges
@@ -49,6 +49,7 @@ make install INSTALL_DIR=~/Applications   # without admin rights
 |---|---|---|
 | Show / hide the virtual keyboard | Keyboard | ⌘K |
 | Send Ctrl+Alt+Del | Keyboard | — |
+| Mouse Sync | Keyboard | ⌘M |
 | Reconnect | Keyboard | ⌘R |
 | Auto Sync | Video | ⌘U |
 | Help | Help | ⌘? |
@@ -126,7 +127,7 @@ This unregisters the helper and removes it from `/Library/PrivilegedHelperTools`
 
 ## Not supported
 
-- Mouse sync, virtual media, recording and other features of the vendor client
+- Virtual media, recording and other features of the vendor client
 - Manual video position: tried the vendor approach (changing the origin in the video request), but the picture did not move on this device, so it is not included.
 
 ## Disclaimer
