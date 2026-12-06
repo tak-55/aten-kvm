@@ -29,6 +29,11 @@ make
 
 `build/CV211 KVM.app` が生成されます。署名はアドホック署名です。
 
+```sh
+make install                              # /Applications にコピー
+make install INSTALL_DIR=~/Applications   # 管理者権限なしの場合
+```
+
 ## 初回起動
 
 1. CV211 を USB で接続し、`build/CV211 KVM.app` を起動します。

@@ -29,6 +29,11 @@ make
 
 This produces `build/CV211 KVM.app` (ad-hoc signed).
 
+```sh
+make install                              # copy to /Applications
+make install INSTALL_DIR=~/Applications   # without admin rights
+```
+
 ## First launch
 
 1. Connect the CV211 over USB and open `build/CV211 KVM.app`.

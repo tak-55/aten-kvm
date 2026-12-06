@@ -6,6 +6,7 @@
   <key>CFBundleDisplayName</key><string>CV211 KVM</string>
   <key>CFBundleIdentifier</key><string>io.github.tak-55.cv211.viewer</string>
   <key>CFBundleExecutable</key><string>CV211KVM</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
   <key>CFBundleVersion</key><string>1</string>
