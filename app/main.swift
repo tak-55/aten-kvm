@@ -251,7 +251,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     @objc func about() {
-        let credits = NSAttributedString(string: L("Unofficial client. Not affiliated with or endorsed by ATEN International Co., Ltd. ATEN and CV211 are trademarks of their respective owners."),
+        var text = ""
+        if let fw = session?.device.firmware { text = String(format: L("CV211 firmware: %@"), fw + (session?.device.buildDate.map { " (\($0))" } ?? "")) + "\n\n" }
+        let credits = NSAttributedString(string: text + L("Unofficial client. Not affiliated with or endorsed by ATEN International Co., Ltd. ATEN and CV211 are trademarks of their respective owners."),
                                          attributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.secondaryLabelColor])
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
         NSApp.activate(ignoringOtherApps: true)

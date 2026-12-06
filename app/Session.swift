@@ -268,8 +268,8 @@ final class KVMSession {
     }
 
     private var lastTarget = (x: 0, y: 0, px: 0, py: 0)
-    /// Server capability 34: the device can home the pointer itself (raw sub 4/16 capability list).
-    private var canHomeMouse = false
+    /// Capability list from the device (raw sub 4/16): pointer homing, firmware version.
+    private(set) var device = DeviceInfo(capabilities: [])
 
     /// Absolute pointer position in remote framebuffer coordinates (panel = view pixels, for the 0x56 trailer).
     /// The device gets the absolute 0x55 header plus PS/2 deltas for targets that only take a relative mouse.
@@ -293,7 +293,7 @@ final class KVMSession {
     /// Vendor "Adjust Mouse" / mouse sync: re-homes the target pointer to the top-left corner, then moves
     /// it back to where the local cursor is. Fixes drift on targets that only take relative mouse input.
     func mouseSync() {
-        if canHomeMouse {
+        if device.canHomeMouse {
             send([4, 0x50, 0x60, 0, 0, 0])
         } else {
             send([72, 0x50] + [[UInt8]](repeating: [0x18, 0x81, 0x7F, 0x00], count: 18).flatMap { $0 })  // 18x (-127,+127)
@@ -397,12 +397,8 @@ final class KVMSession {
             sessionStart()
         case 4:  // device info; sub-sub 16 = capability list of (id, value) byte pairs, 0-terminated
             guard p.count >= 6, Int(p[2]) << 8 | Int(p[3]) == 16 else { return }
-            var i = 6
-            while i + 1 < p.count, p[i] != 0 {
-                if p[i] == 34 { canHomeMouse = p[i + 1] != 0 }
-                if p[i] == 31 || p[i] >= 50 { break }  // ponytail: these ids carry extra bytes; 34 comes before them
-                i += 2
-            }
+            device = DeviceInfo(capabilities: p[6...])
+            FileHandle.standardError.write(Data("firmware: \(device.firmware ?? "?") build \(device.buildDate ?? "?")\n".utf8))
         case 11:  // channel-encrypted message: decrypt and feed back into the stream
             guard p.count >= 4, dr != nil, let d = dr!.decrypt(flags: Int(p[2]) << 8 | Int(p[3]), Array(p[4...])) else { return }
             pending = d + pending
