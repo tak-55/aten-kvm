@@ -100,7 +100,7 @@ final class KVMSession {
     private var running = true
     let decoder = AspeedDecoder()
     private(set) var remoteW = 0, remoteH = 0
-    private var rate = 0, firstRequest = true
+    private var rate = 0, firstRequest = true, noSignal = false
 
     private static let hello = Array("QVRFTiBDQU5BREEgVEVDSE5PTE9HSUVT".utf8) + [1, 0, 0, 0x3C]
     private static let serial = Array("8B5UM7030FEYKMPE2B32".utf8)
@@ -267,16 +267,39 @@ final class KVMSession {
         return out
     }
 
+    private var lastTarget = (x: 0, y: 0, px: 0, py: 0)
+    /// Server capability 34: the device can home the pointer itself (raw sub 4/16 capability list).
+    private var canHomeMouse = false
+
     /// Absolute pointer position in remote framebuffer coordinates (panel = view pixels, for the 0x56 trailer).
+    /// The device gets the absolute 0x55 header plus PS/2 deltas for targets that only take a relative mouse.
     func mouseMove(x: Int, y: Int, panelX: Int, panelY: Int) {
+        lastTarget = (x, y, panelX, panelY)
         let xs = Self.path(x - mouseX), ys = Self.path(mouseY - y)  // PS/2: +dy is up
-        var p: [UInt8] = [0x55] + Self.pack12(x, y)
-        for i in 0..<max(xs.count, ys.count) { p += ps2(i < xs.count ? xs[i] : 0, i < ys.count ? ys[i] : 0) }
-        p += [0x56] + Self.pack12(panelX, panelY)
+        var deltas: [UInt8] = []
+        for i in 0..<max(xs.count, ys.count) { deltas += ps2(i < xs.count ? xs[i] : 0, i < ys.count ? ys[i] : 0) }
         mouseX = x; mouseY = y
-        // ponytail: long jumps are truncated to fit the 1-byte length; the absolute 0x55 header still lands exactly.
-        if p.count > 254 { p = Array(p[0..<4]) + Array(p[(p.count - 4 - 248)...]) }
-        send([UInt8(p.count), 0x50] + p)
+        // one message holds at most 254 payload bytes: split long paths, header first, trailer last
+        var msgs: [[UInt8]] = [[0x55] + Self.pack12(x, y)]
+        for d in stride(from: 0, to: deltas.count, by: 4) {
+            if msgs[msgs.count - 1].count + 4 > 250 { msgs.append([]) }
+            msgs[msgs.count - 1] += deltas[d..<(d + 4)]
+        }
+        if msgs[msgs.count - 1].count + 4 > 254 { msgs.append([]) }
+        msgs[msgs.count - 1] += [0x56] + Self.pack12(panelX, panelY)
+        for m in msgs { send([UInt8(m.count), 0x50] + m) }
+    }
+
+    /// Vendor "Adjust Mouse" / mouse sync: re-homes the target pointer to the top-left corner, then moves
+    /// it back to where the local cursor is. Fixes drift on targets that only take relative mouse input.
+    func mouseSync() {
+        if canHomeMouse {
+            send([4, 0x50, 0x60, 0, 0, 0])
+        } else {
+            send([72, 0x50] + [[UInt8]](repeating: [0x18, 0x81, 0x7F, 0x00], count: 18).flatMap { $0 })  // 18x (-127,+127)
+        }
+        mouseX = 0; mouseY = 0
+        mouseMove(x: lastTarget.x, y: lastTarget.y, panelX: lastTarget.px, panelY: lastTarget.py)
     }
 
     func mouseButton(_ bit: Int, down: Bool) {
@@ -339,7 +362,11 @@ final class KVMSession {
         let w = Int(m[0]) | Int(m[1]) << 8, h = Int(m[2]) | Int(m[3]) << 8, r = Int(m[8])
         originX = Int(Int16(bitPattern: UInt16(m[4]) | UInt16(m[5]) << 8))
         originY = Int(Int16(bitPattern: UInt16(m[6]) | UInt16(m[7]) << 8))
-        if r == 0 { onStatus?("信号なし"); return }
+        if r == 0 {  // no signal: forget the rate so the same mode coming back re-requests video
+            if !noSignal { noSignal = true; rate = 0; onStatus?("信号なし") }
+            return
+        }
+        noSignal = false
         guard r != 255, w > 0, h > 0, w != remoteW || h != remoteH || r != rate else { return }
         remoteW = w; remoteH = h; rate = r
         decoder.resize(w, h)
@@ -368,6 +395,14 @@ final class KVMSession {
                 dr = DrReceiver(blob: drBlob, aesKey: aesKey)
             } else { return }
             sessionStart()
+        case 4:  // device info; sub-sub 16 = capability list of (id, value) byte pairs, 0-terminated
+            guard p.count >= 6, Int(p[2]) << 8 | Int(p[3]) == 16 else { return }
+            var i = 6
+            while i + 1 < p.count, p[i] != 0 {
+                if p[i] == 34 { canHomeMouse = p[i + 1] != 0 }
+                if p[i] == 31 || p[i] >= 50 { break }  // ponytail: these ids carry extra bytes; 34 comes before them
+                i += 2
+            }
         case 11:  // channel-encrypted message: decrypt and feed back into the stream
             guard p.count >= 4, dr != nil, let d = dr!.decrypt(flags: Int(p[2]) << 8 | Int(p[3]), Array(p[4...])) else { return }
             pending = d + pending

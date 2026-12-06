@@ -189,6 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let kItem = NSMenuItem(); main.addItem(kItem)
         let k = NSMenu(title: "キーボード")
         k.addItem(withTitle: "Ctrl+Alt+Del を送信", action: #selector(ctrlAltDel), keyEquivalent: "")
+        k.addItem(withTitle: "マウス同期", action: #selector(mouseSync), keyEquivalent: "m")
         k.addItem(withTitle: "再接続", action: #selector(reconnect), keyEquivalent: "r")
         kItem.submenu = k
         let vItem = NSMenuItem(); main.addItem(vItem)
@@ -236,6 +237,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc func ctrlAltDel() { session?.sendScancodes(Keymap.ctrlAltDel) }
+    @objc func mouseSync() { session?.mouseSync() }
     @objc func autoSync() {
         guard let s = session else { return }
         s.autoSync(); status("自動調整中…")
@@ -258,12 +260,17 @@ func snapshot(_ path: String) -> Never {
         let s = KVMSession(port: port)
         let done = DispatchSemaphore(value: 0)
         var frames = 0
-        s.onStatus = { FileHandle.standardError.write(Data("status: \($0)\n".utf8)) }
+        var lastStatus = "", woke = false
+        s.onStatus = { st in
+            if st != lastStatus { FileHandle.standardError.write(Data("status: \(st)\n".utf8)); lastStatus = st }
+            if st == "信号なし", !woke { woke = true; s.sendScancodes([0x12]); s.sendScancodes([0xF0, 0x12]) }  // wake a blanked screen
+        }
         let autosync = CommandLine.arguments.contains("--autosync")
         var syncAt: Date?, saved = false
         s.onFrame = { d in
             frames += 1
             if frames == 10, autosync { s.autoSync(); syncAt = Date() }
+            if frames == 5, CommandLine.arguments.contains("--mousesync") { s.mouseMove(x: 500, y: 400, panelX: 500, panelY: 400); s.mouseSync() }
             if autosync, frames % 20 == 0 { FileHandle.standardError.write(Data("frames \(frames)\n".utf8)) }
             guard autosync ? (syncAt.map { Date().timeIntervalSince($0) > 5 } ?? false) && !saved : frames == 30, let img = makeImage(d),
                   let dst = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, UTType.png.identifier as CFString, 1, nil) else { return }
