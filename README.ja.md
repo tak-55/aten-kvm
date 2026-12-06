@@ -146,6 +146,10 @@ sudo rm -f /Library/PrivilegedHelperTools/io.github.tak-55.cv211.usbhelper /Libr
 
 非公式クライアントです。ATEN International Co., Ltd. とは関係がなく、同社の承認も受けていません。ATEN および CV211 は各社の商標です。
 
+## ライセンス
+
+[MIT License](LICENSE) で公開しています。
+
 ---
 
 © tak-55
