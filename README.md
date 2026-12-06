@@ -14,6 +14,7 @@ This app re-implements the protocol in Swift and IOUSBHost, without Java, admini
 - Send Ctrl+Alt+Del
 - Virtual keyboard (PC layout, US / JIS, numeric keypad): sends keys macOS keeps for itself or that a Mac keyboard lacks, such as Win, F1–F12, PrintScreen, Pause and Alt+Tab
 - Video Auto Sync: fixes a picture that is shifted or cropped at the edges
+- Virtual media: presents an ISO image to the target as a read-only CD
 - Shows the CV211 firmware version in the About panel
 - English and Japanese UI (follows the macOS language setting) and built-in help
 
@@ -53,6 +54,7 @@ make install INSTALL_DIR=~/Applications   # without admin rights
 | Mouse Sync | Keyboard | ⌘M |
 | Reconnect | Keyboard | ⌘R |
 | Auto Sync | Video | ⌘U |
+| Mount ISO image / Unmount | Media | — |
 | Help | Help | ⌘? |
 | Show log file | Help | — |
 | Quit | CV211 KVM | ⌘Q |
@@ -60,6 +62,7 @@ make install INSTALL_DIR=~/Applications   # without admin rights
 - While the window is in front, keyboard and mouse input goes to the target.
 - When the window loses focus, all keys still held down are released.
 - The Auto Sync result is stored in the device, so you do not need to repeat it after reconnecting.
+- Media › Mount ISO Image… shows the image to the target as a CD drive (read-only); the window subtitle shows the mounted file. The image is unmounted when you disconnect or quit. The Media menu has no shortcuts so that Cmd+O / Cmd+E still reach the target as Win+O / Win+E.
 
 ### Virtual keyboard
 
@@ -90,6 +93,7 @@ CV211 KVM.app (user privileges)
   - `Keymap.swift`: macOS key codes → PS/2 Set 2
   - `KeyboardPanel.swift`: virtual keyboard (US / JIS, numeric keypad)
   - `DeviceInfo.swift`: device capability list (pointer homing, firmware version and build date)
+  - `VirtualMedia.swift`: virtual media messages (raw sub 7); protocol notes in [docs/virtual-media.md](docs/virtual-media.md)
   - `main.swift`: window, input capture, bridge launch, `--snapshot` self-check
   - `en.lproj` / `ja.lproj`: UI string translations (English strings are the keys) and help pages (`Help.html`)
 
@@ -106,12 +110,13 @@ CV211 KVM.app (user privileges)
 ```sh
 "build/CV211 KVM.app/Contents/MacOS/CV211KVM" --snapshot /tmp/screen.png
 "build/CV211 KVM.app/Contents/MacOS/CV211KVM" --snapshot /tmp/screen.png --autosync
+"build/CV211 KVM.app/Contents/MacOS/CV211KVM" --snapshot /tmp/screen.png --mount image.iso
 ```
 
-Connects without a GUI and saves the received picture as PNG. With `--autosync` it runs Auto Sync first. The firmware version is printed to stderr (e.g. `firmware: V1.0.077 build 20191230`).
+Connects without a GUI and saves the received picture as PNG. With `--autosync` it runs Auto Sync first. With `--mount` it mounts the ISO for 20 seconds and prints how many read requests the target sent. The firmware version is printed to stderr (e.g. `firmware: V1.0.077 build 20191230`).
 
 ```sh
-make test   # unit check for the device capability parser
+make test   # unit checks for the device capability parser and virtual media messages
 ```
 
 ## Troubleshooting
@@ -134,7 +139,7 @@ sudo rm -f /Library/PrivilegedHelperTools/io.github.tak-55.cv211.usbhelper /Libr
 
 ## Not supported
 
-- Virtual media, recording and other features of the vendor client
+- Virtual media other than read-only ISO images (writable IMG files, folders, USB device redirection), recording and other features of the vendor client
 - Manual video position: tried the vendor approach (changing the origin in the video request), but the picture did not move on this device, so it is not included.
 
 ## Disclaimer

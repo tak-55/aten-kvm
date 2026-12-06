@@ -42,7 +42,7 @@ install: $(APP_TARGET)
 	rm -rf "$(INSTALL_DIR)/CV211 KVM.app"
 	ditto "$(APP)" "$(INSTALL_DIR)/CV211 KVM.app"
 
-test: app/DeviceInfo.swift tests/main.swift
+test: app/DeviceInfo.swift app/VirtualMedia.swift tests/main.swift
 	@mkdir -p build
 	swiftc -o build/selftest $^
 	build/selftest

@@ -14,6 +14,7 @@ ATEN CV211 / CV211CP（USB ラップトップ KVM コンソールアダプタ）
 - Ctrl+Alt+Del の送信
 - 仮想キーボード（PC 配列。US / JIS 切り替え、テンキー付き）：Win キー、F1〜F12、PrintScreen、Pause、Alt+Tab など、Mac 側で取られてしまうキーや Mac のキーボードにないキーを送れます
 - 映像の自動調整（Auto Sync）：映像が上下左右にずれたり端が切れたりしたときに使います
+- 仮想メディア：ISO イメージを、接続先に読み取り専用の CD として見せます
 - CV211 のファームウェアバージョンを About 画面に表示
 - 英語・日本語の UI（macOS の言語設定に従って切り替え）と、アプリ内ヘルプ
 
@@ -53,6 +54,7 @@ make install INSTALL_DIR=~/Applications   # 管理者権限なしの場合
 | マウス同期 | キーボード | ⌘M |
 | 再接続 | キーボード | ⌘R |
 | 映像の自動調整 | 映像 | ⌘U |
+| ISO イメージをマウント／取り外す | メディア | — |
 | ヘルプ | ヘルプ | ⌘? |
 | ログファイルを表示 | ヘルプ | — |
 | 終了 | CV211 KVM | ⌘Q |
@@ -60,6 +62,7 @@ make install INSTALL_DIR=~/Applications   # 管理者権限なしの場合
 - ウィンドウが前面にあるとき、キーボードとマウスの操作は接続先に送られます。
 - ウィンドウからフォーカスが外れると、押したままのキーはすべて解放されます。
 - 自動調整の結果はデバイス側に保存されるので、接続し直しても調整し直す必要はありません。
+- メディア › ISO イメージをマウント… を選ぶと、接続先に CD ドライブ（読み取り専用）として見えます。マウント中のファイル名はウィンドウのサブタイトルに出ます。切断したりアプリを終了したりすると取り外されます。Cmd+O / Cmd+E を Win+O / Win+E として接続先に送れるように、メディアメニューにはショートカットを付けていません。
 
 ### 仮想キーボード
 
@@ -90,6 +93,7 @@ CV211 KVM.app（ユーザー権限）
   - `Keymap.swift`：macOS のキーコード → PS/2 Set 2
   - `KeyboardPanel.swift`：仮想キーボード（US / JIS、テンキー）
   - `DeviceInfo.swift`：デバイスの機能リスト（マウスのホーム位置合わせ、ファームウェアバージョン、ビルド日）
+  - `VirtualMedia.swift`：仮想メディアのメッセージ（raw sub 7）。プロトコルのメモは [docs/virtual-media.md](docs/virtual-media.md)
   - `main.swift`：画面、入力の取り込み、ブリッジの起動、`--snapshot` 自己診断
   - `en.lproj` / `ja.lproj`：UI 文字列の翻訳（英語の文字列がキー）とヘルプページ（`Help.html`）
 
@@ -106,12 +110,13 @@ CV211 KVM.app（ユーザー権限）
 ```sh
 "build/CV211 KVM.app/Contents/MacOS/CV211KVM" --snapshot /tmp/screen.png
 "build/CV211 KVM.app/Contents/MacOS/CV211KVM" --snapshot /tmp/screen.png --autosync
+"build/CV211 KVM.app/Contents/MacOS/CV211KVM" --snapshot /tmp/screen.png --mount image.iso
 ```
 
-GUI を出さずに接続し、受信した映像を PNG に保存します。`--autosync` を付けると、自動調整を行ってから保存します。ファームウェアバージョンは標準エラーに出力されます（例：`firmware: V1.0.077 build 20191230`）。
+GUI を出さずに接続し、受信した映像を PNG に保存します。`--autosync` を付けると、自動調整を行ってから保存します。`--mount` を付けると、ISO を 20 秒間マウントし、接続先から届いた読み取り要求の数を表示します。ファームウェアバージョンは標準エラーに出力されます（例：`firmware: V1.0.077 build 20191230`）。
 
 ```sh
-make test   # デバイス情報の解析部分を確認するテスト
+make test   # デバイス情報の解析と、仮想メディアのメッセージを確認するテスト
 ```
 
 ## トラブルシューティング
@@ -134,7 +139,7 @@ sudo rm -f /Library/PrivilegedHelperTools/io.github.tak-55.cv211.usbhelper /Libr
 
 ## 未対応
 
-- 仮想メディア、録画など、純正クライアントのその他の機能
+- 読み取り専用の ISO 以外の仮想メディア（書き込みできる IMG ファイル、フォルダ、USB 機器のリダイレクト）、録画など、純正クライアントのその他の機能
 - 映像位置の手動調整：純正版と同じくビデオ要求の原点を変える方式で試しましたが、このデバイスでは画像が動かなかったため入れていません。
 
 ## 免責

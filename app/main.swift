@@ -187,6 +187,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let v = NSMenu(title: L("Video"))
         v.addItem(withTitle: L("Auto Sync"), action: #selector(autoSync), keyEquivalent: "u")
         vItem.submenu = v
+        let mItem = NSMenuItem(); main.addItem(mItem)
+        let m = NSMenu(title: L("Media"))
+        m.addItem(withTitle: L("Mount ISO Image…"), action: #selector(mountImage), keyEquivalent: "")
+        m.addItem(withTitle: L("Unmount"), action: #selector(unmountImage), keyEquivalent: "")
+        mItem.submenu = m
         let hItem = NSMenuItem(); main.addItem(hItem)
         let h = NSMenu(title: L("Help"))
         h.addItem(withTitle: L("CV211 KVM Help"), action: #selector(showHelp), keyEquivalent: "?")
@@ -204,6 +209,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             bridge = p
             let s = KVMSession(port: port)
             s.onStatus = { [weak self] in self?.status($0) }
+            window.subtitle = ""
+            s.onMedia = { [weak self, weak s] st in
+                let name = s?.mediaName ?? ""
+                DispatchQueue.main.async {
+                    self?.window.subtitle = switch st {
+                    case .idle: ""
+                    case .mounting: String(format: L("Mounting %@…"), name)
+                    case .mounted: String(format: L("Mounted: %@"), name)
+                    }
+                }
+            }
             s.onResolution = { [weak self] w, h in
                 DispatchQueue.main.async { self?.window.contentAspectRatio = NSSize(width: w, height: h) }
             }
@@ -262,8 +278,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(toggleKeyboard) { item.state = keyboard.isVisible ? .on : .off }
+        if item.action == #selector(mountImage) { return session?.mediaState == .idle }
+        if item.action == #selector(unmountImage) { return session.map { $0.mediaState != .idle } ?? false }
         return true
     }
+
+    /// Virtual media: present an ISO image to the target as a read-only CD.
+    @objc func mountImage() {
+        let p = NSOpenPanel()
+        p.allowedContentTypes = [UTType(filenameExtension: "iso")].compactMap { $0 }
+        p.message = L("Choose an ISO image to present to the target as a read-only CD.")
+        guard p.runModal() == .OK, let url = p.url, let s = session else { return }
+        if !s.mountImage(url) {
+            let a = NSAlert()
+            a.messageText = L("Cannot mount the image")
+            a.informativeText = L("The device is not ready for virtual media yet, or the file cannot be read. Try again in a few seconds.")
+            a.runModal()
+        }
+    }
+    @objc func unmountImage() { session?.unmountImage() }
     @objc func autoSync() {
         guard let s = session else { return }
         s.autoSync(); status(L("Auto syncing…"))
@@ -292,13 +325,24 @@ func snapshot(_ path: String) -> Never {
             if st == L("No signal"), !woke { woke = true; s.sendScancodes([0x12]); s.sendScancodes([0xF0, 0x12]) }  // wake a blanked screen
         }
         let autosync = CommandLine.arguments.contains("--autosync")
+        let start = Date()
         var syncAt: Date?, saved = false
         s.onFrame = { d in
             frames += 1
             if frames == 10, autosync { s.autoSync(); syncAt = Date() }
+            if frames == 5, let i = CommandLine.arguments.firstIndex(of: "--mount"), i + 1 < CommandLine.arguments.count {
+                DispatchQueue.global().async {
+                    Thread.sleep(forTimeInterval: 2)  // let the device answer the virtual media hello
+                    let ok = s.mountImage(URL(fileURLWithPath: CommandLine.arguments[i + 1]))
+                    FileHandle.standardError.write(Data("mount: \(ok ? "sent" : "refused")\n".utf8))
+                    Thread.sleep(forTimeInterval: 20)
+                    FileHandle.standardError.write(Data("mount: state \(s.mediaState), \(s.mediaReads) read requests\n".utf8))
+                    s.unmountImage()
+                }
+            }
             if frames == 5, CommandLine.arguments.contains("--mousesync") { s.mouseMove(x: 500, y: 400, panelX: 500, panelY: 400); s.mouseSync() }
             if autosync, frames % 20 == 0 { FileHandle.standardError.write(Data("frames \(frames)\n".utf8)) }
-            guard autosync ? (syncAt.map { Date().timeIntervalSince($0) > 5 } ?? false) && !saved : frames == 30, let img = makeImage(d),
+            guard autosync ? (syncAt.map { Date().timeIntervalSince($0) > 5 } ?? false) && !saved : (CommandLine.arguments.contains("--mount") ? frames > 5 && Date().timeIntervalSince(start) > 30 : frames == 30), !saved, let img = makeImage(d),
                   let dst = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, UTType.png.identifier as CFString, 1, nil) else { return }
             CGImageDestinationAddImage(dst, img, nil)
             CGImageDestinationFinalize(dst)

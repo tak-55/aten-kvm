@@ -89,6 +89,7 @@ final class KVMSession {
     var onFrame: ((AspeedDecoder) -> Void)?
     var onStatus: ((String) -> Void)?
     var onResolution: ((Int, Int) -> Void)?
+    var onMedia: ((VirtualMedia.State) -> Void)?
 
     private let port: UInt16
     private var fd: Int32 = -1
@@ -101,6 +102,9 @@ final class KVMSession {
     let decoder = AspeedDecoder()
     private(set) var remoteW = 0, remoteH = 0
     private var rate = 0, firstRequest = true, noSignal = false
+    private var vm = VirtualMedia(), image: FileHandle?, imageName = ""
+    private(set) var mediaReads = 0  // read requests served since the last mount (for --snapshot --mount)
+    private let vmLock = NSLock()  // vm/image: device messages on the session thread, mount/unmount from the UI
 
     private static let hello = Array("QVRFTiBDQU5BREEgVEVDSE5PTE9HSUVT".utf8) + [1, 0, 0, 0x3C]
     private static let serial = Array("8B5UM7030FEYKMPE2B32".utf8)
@@ -230,6 +234,51 @@ final class KVMSession {
               UInt8(now >> 24), UInt8(now >> 16 & 0xFF), UInt8(now >> 8 & 0xFF), UInt8(now & 0xFF), 0, 0, 0, 0, 0])
         send([4, 0, 0, 0x20, 0, 0])
         videoRequest()
+        sendRaw(vm.hello())
+    }
+
+    /// Raw (type 0) message: 11-bit little-endian length, then the payload (which starts with the sub).
+    private func sendRaw(_ m: [UInt8]) { send([UInt8(m.count & 0xFF), UInt8(m.count >> 8 & 0x07)] + m) }
+
+    // MARK: virtual media (read-only ISO)
+
+    var mediaState: VirtualMedia.State { vmLock.lock(); defer { vmLock.unlock() }; return vm.state }
+    var mediaName: String { vmLock.lock(); defer { vmLock.unlock() }; return imageName }
+
+    /// Presents `url` to the target as a read-only CD. False if the device is not ready yet or the file cannot be read.
+    func mountImage(_ url: URL) -> Bool {
+        guard let h = try? FileHandle(forReadingFrom: url), let size = try? h.seekToEnd() else { return false }
+        vmLock.lock()
+        let sectors = (Int(size) + VirtualMedia.sectorSize - 1) / VirtualMedia.sectorSize
+        guard let m = vm.mount(sectors: sectors) else { vmLock.unlock(); try? h.close(); return false }
+        image = h; imageName = url.lastPathComponent; mediaReads = 0
+        vmLock.unlock()
+        sendRaw(m)
+        onMedia?(.mounting)
+        return true
+    }
+
+    func unmountImage() {
+        vmLock.lock()
+        let m = vm.unmount()
+        try? image?.close(); image = nil; imageName = ""
+        vmLock.unlock()
+        sendRaw(m)
+        onMedia?(.idle)
+    }
+
+    private func media(_ p: [UInt8]) {
+        vmLock.lock()
+        let before = vm.state
+        let replies = vm.handle(p) { [image] sector, count in
+            guard let image, (try? image.seek(toOffset: UInt64(sector) * UInt64(VirtualMedia.sectorSize))) != nil else { return [] }
+            return [UInt8](image.readData(ofLength: count * VirtualMedia.sectorSize))
+        }
+        let after = vm.state
+        if !replies.isEmpty, p[2] == 1 { mediaReads += 1 }
+        vmLock.unlock()
+        replies.forEach(sendRaw)
+        if after != before { onMedia?(after) }
     }
 
     private func rekey(_ kb: ArraySlice<UInt8>) {
@@ -399,6 +448,8 @@ final class KVMSession {
             guard p.count >= 6, Int(p[2]) << 8 | Int(p[3]) == 16 else { return }
             device = DeviceInfo(capabilities: p[6...])
             FileHandle.standardError.write(Data("firmware: \(device.firmware ?? "?") build \(device.buildDate ?? "?")\n".utf8))
+        case 7:  // virtual media
+            media(p)
         case 11:  // channel-encrypted message: decrypt and feed back into the stream
             guard p.count >= 4, dr != nil, let d = dr!.decrypt(flags: Int(p[2]) << 8 | Int(p[3]), Array(p[4...])) else { return }
             pending = d + pending

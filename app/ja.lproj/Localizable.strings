@@ -31,3 +31,13 @@
 "Unofficial client. Not affiliated with or endorsed by ATEN International Co., Ltd. ATEN and CV211 are trademarks of their respective owners." = "非公式クライアントです。ATEN International Co., Ltd. とは関係がなく、同社の承認も受けていません。ATEN および CV211 は各社の商標です。";
 "Mouse Sync" = "マウス同期";
 "CV211 firmware: %@" = "CV211 ファームウェア: %@";
+
+/* Virtual media */
+"Media" = "メディア";
+"Mount ISO Image…" = "ISO イメージをマウント…";
+"Unmount" = "取り外す";
+"Mounting %@…" = "%@ をマウント中…";
+"Mounted: %@" = "マウント中: %@";
+"Choose an ISO image to present to the target as a read-only CD." = "接続先に読み取り専用の CD として見せる ISO イメージを選んでください。";
+"Cannot mount the image" = "イメージをマウントできません";
+"The device is not ready for virtual media yet, or the file cannot be read. Try again in a few seconds." = "デバイスの仮想メディアの準備がまだできていないか、ファイルを読めません。数秒待ってからもう一度試してください。";
