@@ -159,7 +159,7 @@ final class KVMView: NSView {
 
 // MARK: - app
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation {
     var window: NSWindow!
     let view = KVMView(frame: NSRect(x: 0, y: 0, width: 1024, height: 768))
     var bridge: Process?
@@ -188,6 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         appItem.submenu = appMenu
         let kItem = NSMenuItem(); main.addItem(kItem)
         let k = NSMenu(title: "キーボード")
+        k.addItem(withTitle: "仮想キーボード", action: #selector(toggleKeyboard), keyEquivalent: "k")
         k.addItem(withTitle: "Ctrl+Alt+Del を送信", action: #selector(ctrlAltDel), keyEquivalent: "")
         k.addItem(withTitle: "再接続", action: #selector(reconnect), keyEquivalent: "r")
         kItem.submenu = k
@@ -236,6 +237,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc func ctrlAltDel() { session?.sendScancodes(Keymap.ctrlAltDel) }
+
+    lazy var keyboard = KeyboardPanel { [weak self] in self?.session?.sendScancodes($0) }
+    /// Menu toggle; the check mark follows the panel (also when closed with its own close button).
+    @objc func toggleKeyboard() {
+        if keyboard.isVisible { keyboard.orderOut(nil); return }
+        if !keyboardPlaced {  // first show: park it under the KVM window
+            keyboard.setFrameTopLeftPoint(NSPoint(x: window.frame.minX, y: window.frame.minY - 8))
+            keyboardPlaced = true
+        }
+        keyboard.orderFront(nil)
+    }
+    private var keyboardPlaced = false
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(toggleKeyboard) { item.state = keyboard.isVisible ? .on : .off }
+        return true
+    }
     @objc func autoSync() {
         guard let s = session else { return }
         s.autoSync(); status("自動調整中…")
