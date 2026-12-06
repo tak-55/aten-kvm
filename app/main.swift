@@ -1,0 +1,292 @@
+// CV211 KVM viewer: native macOS client for the ATEN CV211/CV211CP USB laptop KVM.
+import AppKit
+import Carbon.HIToolbox
+import ImageIO
+import UniformTypeIdentifiers
+
+let helperLabel = "io.github.tak-55.cv211.usbhelper"
+let helperPlist = "/Library/LaunchDaemons/\(helperLabel).plist"
+
+func makeImage(_ d: AspeedDecoder) -> CGImage? {
+    let data = d.pixels.withUnsafeBufferPointer { Data(buffer: $0) } as CFData
+    guard let provider = CGDataProvider(data: data) else { return nil }
+    return CGImage(width: d.width, height: d.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: d.width * 4,
+                   space: CGColorSpaceCreateDeviceRGB(),
+                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+                   provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+}
+
+// MARK: - helper install + bridge process
+
+let logURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/CV211 KVM.log")
+
+/// Appends to ~/Library/Logs/CV211 KVM.log (bridge stderr + session status), truncated at 1 MB.
+func logHandle() -> FileHandle {
+    let fm = FileManager.default
+    if let size = (try? fm.attributesOfItem(atPath: logURL.path))?[.size] as? Int, size > 1_000_000 { try? fm.removeItem(at: logURL) }
+    if !fm.fileExists(atPath: logURL.path) { fm.createFile(atPath: logURL.path, contents: nil) }
+    let h = FileHandle(forWritingAtPath: logURL.path)!
+    h.seekToEndOfFile()
+    return h
+}
+
+enum Setup {
+    static var resources: URL { Bundle.main.resourceURL! }
+
+    /// One-time: install the root USB helper (asks for an administrator password once).
+    static func installHelper() -> Bool {
+        func q(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        let cmd = [resources.appendingPathComponent("install-helper.sh").path,
+                   resources.appendingPathComponent("usbhelper").path,
+                   resources.appendingPathComponent("\(helperLabel).plist").path].map(q).joined(separator: " ")
+        let script = "do shell script \"\(cmd.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\" with administrator privileges"
+        var err: NSDictionary?
+        NSAppleScript(source: script)?.executeAndReturnError(&err)
+        return err == nil && FileManager.default.fileExists(atPath: helperPlist)
+    }
+
+    /// Starts kvmbridge (unprivileged USB <-> localhost tunnel) on a free port.
+    static func startBridge() throws -> (Process, UInt16) {
+        let s = socket(AF_INET, SOCK_STREAM, 0)
+        var a = sockaddr_in(); a.sin_family = sa_family_t(AF_INET); a.sin_addr.s_addr = inet_addr("127.0.0.1")
+        var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+        _ = withUnsafeMutablePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(s, $0, len); getsockname(s, $0, &len) } }
+        let port = UInt16(bigEndian: a.sin_port)
+        close(s)
+
+        let p = Process()
+        p.executableURL = Bundle.main.url(forAuxiliaryExecutable: "kvmbridge")
+        p.arguments = [String(port)]
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = logHandle()
+        try p.run()
+        // wait for "READY" so the session does not race the bind
+        var seen = ""
+        let deadline = Date().addingTimeInterval(5)
+        while !seen.contains("READY"), Date() < deadline, p.isRunning {
+            seen += String(decoding: out.fileHandleForReading.availableData, as: UTF8.self)
+        }
+        guard seen.contains("READY") else { p.terminate(); throw KVMError.io("kvmbridge が起動しません（ログ: \(logURL.path)）") }
+        return (p, port)
+    }
+}
+
+// MARK: - view
+
+final class KVMView: NSView {
+    var session: KVMSession?
+    private var pressed: Set<Int> = []
+    private var lastPanel = NSSize.zero
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.cgColor
+        layer?.contentsGravity = .resizeAspect
+        layer?.magnificationFilter = .linear
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var acceptsFirstResponder: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func updateTrackingAreas() {
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    func show(_ img: CGImage) { layer?.contents = img }
+
+    override func layout() {
+        super.layout()
+        if lastPanel != bounds.size { lastPanel = bounds.size; session?.windowSize(panelW: Int(bounds.width), panelH: Int(bounds.height)) }
+    }
+
+    // MARK: keyboard
+
+    private func key(_ code: Int, down: Bool) {
+        guard let m = Keymap.make[code] else { return }
+        if down { guard !pressed.contains(code) else { return }; pressed.insert(code) }  // target generates repeat
+        else { guard pressed.remove(code) != nil else { return } }
+        session?.sendScancodes(down ? m : Keymap.breakCode(m))
+    }
+
+    override func keyDown(with e: NSEvent) { key(Int(e.keyCode), down: true) }
+    override func keyUp(with e: NSEvent) { key(Int(e.keyCode), down: false) }
+    override func flagsChanged(with e: NSEvent) {
+        let code = Int(e.keyCode)
+        let flag: NSEvent.ModifierFlags? = [kVK_Shift: .shift, kVK_RightShift: .shift, kVK_Control: .control, kVK_RightControl: .control,
+                                            kVK_Option: .option, kVK_RightOption: .option, kVK_Command: .command, kVK_RightCommand: .command,
+                                            kVK_CapsLock: .capsLock][code]
+        guard let f = flag else { return }
+        if code == kVK_CapsLock { key(code, down: true); key(code, down: false); return }  // macOS reports lock state, not key state
+        key(code, down: e.modifierFlags.contains(f) && !pressed.contains(code))
+    }
+
+    func releaseAll() { for c in pressed { key(c, down: false) } }
+
+    // MARK: mouse
+
+    /// Maps a view point into remote framebuffer coordinates (aspect-fit, y down).
+    private func remote(_ e: NSEvent) -> (Int, Int, Int, Int)? {
+        guard let s = session, s.remoteW > 0 else { return nil }
+        let p = convert(e.locationInWindow, from: nil)
+        let scale = min(bounds.width / CGFloat(s.remoteW), bounds.height / CGFloat(s.remoteH))
+        let w = CGFloat(s.remoteW) * scale, h = CGFloat(s.remoteH) * scale
+        let ox = (bounds.width - w) / 2, oy = (bounds.height - h) / 2
+        let x = Int(((p.x - ox) / scale).rounded(.down)), y = Int(((bounds.height - p.y - oy) / scale).rounded(.down))
+        return (max(0, min(s.remoteW - 1, x)), max(0, min(s.remoteH - 1, y)), Int(p.x), Int(bounds.height - p.y))
+    }
+    private func move(_ e: NSEvent) { if let (x, y, px, py) = remote(e) { session?.mouseMove(x: x, y: y, panelX: px, panelY: py) } }
+
+    override func mouseMoved(with e: NSEvent) { move(e) }
+    override func mouseDragged(with e: NSEvent) { move(e) }
+    override func rightMouseDragged(with e: NSEvent) { move(e) }
+    override func otherMouseDragged(with e: NSEvent) { move(e) }
+    override func mouseDown(with e: NSEvent) { move(e); session?.mouseButton(1, down: true) }
+    override func mouseUp(with e: NSEvent) { session?.mouseButton(1, down: false) }
+    override func rightMouseDown(with e: NSEvent) { move(e); session?.mouseButton(2, down: true) }
+    override func rightMouseUp(with e: NSEvent) { session?.mouseButton(2, down: false) }
+    override func otherMouseDown(with e: NSEvent) { session?.mouseButton(4, down: true) }
+    override func otherMouseUp(with e: NSEvent) { session?.mouseButton(4, down: false) }
+    override func scrollWheel(with e: NSEvent) {
+        let d = e.hasPreciseScrollingDeltas ? e.scrollingDeltaY / 10 : e.scrollingDeltaY
+        guard abs(d) >= 1 else { return }
+        for _ in 0..<min(5, Int(abs(d))) { session?.mouseWheel(down: d < 0) }
+    }
+}
+
+// MARK: - app
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    var window: NSWindow!
+    let view = KVMView(frame: NSRect(x: 0, y: 0, width: 1024, height: 768))
+    var bridge: Process?
+    var session: KVMSession?
+    var presenting = false
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        buildMenu()
+        window = NSWindow(contentRect: view.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        window.title = "CV211 KVM"
+        window.contentView = view
+        window.delegate = self
+        window.contentAspectRatio = NSSize(width: 4, height: 3)
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(view)
+        NSApp.activate(ignoringOtherApps: true)
+        connect()
+    }
+
+    func buildMenu() {
+        let main = NSMenu()
+        let appItem = NSMenuItem(); main.addItem(appItem)
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "CV211 KVM を終了", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appItem.submenu = appMenu
+        let kItem = NSMenuItem(); main.addItem(kItem)
+        let k = NSMenu(title: "キーボード")
+        k.addItem(withTitle: "Ctrl+Alt+Del を送信", action: #selector(ctrlAltDel), keyEquivalent: "")
+        k.addItem(withTitle: "再接続", action: #selector(reconnect), keyEquivalent: "r")
+        kItem.submenu = k
+        let vItem = NSMenuItem(); main.addItem(vItem)
+        let v = NSMenu(title: "映像")
+        v.addItem(withTitle: "自動調整（Auto Sync）", action: #selector(autoSync), keyEquivalent: "u")
+        vItem.submenu = v
+        NSApp.mainMenu = main
+    }
+
+    func status(_ s: String) { DispatchQueue.main.async { self.window.title = "CV211 KVM — \(s)" } }
+
+    func connect() {
+        if !FileManager.default.fileExists(atPath: helperPlist) {
+            let a = NSAlert()
+            a.messageText = "USB ヘルパーのインストール"
+            a.informativeText = "CV211 の USB を使うために、小さなヘルパーを一度だけインストールします（管理者パスワードが必要です）。以降はパスワード不要で起動できます。"
+            a.addButton(withTitle: "インストール"); a.addButton(withTitle: "終了")
+            guard a.runModal() == .alertFirstButtonReturn, Setup.installHelper() else { NSApp.terminate(nil); return }
+        }
+        do {
+            let (p, port) = try Setup.startBridge()
+            bridge = p
+            let s = KVMSession(port: port)
+            s.onStatus = { [weak self] in self?.status($0) }
+            s.onResolution = { [weak self] w, h in
+                DispatchQueue.main.async { self?.window.contentAspectRatio = NSSize(width: w, height: h) }
+            }
+            s.onFrame = { [weak self] d in
+                guard let self, !self.presenting, let img = makeImage(d) else { return }
+                self.presenting = true
+                DispatchQueue.main.async { self.view.show(img); self.presenting = false }
+            }
+            view.session = s
+            session = s
+            s.start()
+        } catch {
+            status("\(error)")
+        }
+    }
+
+    @objc func reconnect() {
+        view.releaseAll()
+        session?.stop(); bridge?.terminate(); bridge?.waitUntilExit()
+        connect()
+    }
+
+    @objc func ctrlAltDel() { session?.sendScancodes(Keymap.ctrlAltDel) }
+    @objc func autoSync() {
+        guard let s = session else { return }
+        s.autoSync(); status("自動調整中…")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self.status("\(s.remoteW)×\(s.remoteH)") }
+    }
+    func windowDidResignKey(_ n: Notification) { view.releaseAll() }
+    func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
+    func applicationWillTerminate(_ n: Notification) {
+        view.releaseAll()
+        session?.stop()
+        bridge?.terminate(); bridge?.waitUntilExit()  // bridge closes the helper link -> device and disk restored
+    }
+}
+
+// MARK: - headless self-check: connect, decode one frame, write PNG
+
+func snapshot(_ path: String) -> Never {
+    do {
+        let (bridge, port) = try Setup.startBridge()
+        let s = KVMSession(port: port)
+        let done = DispatchSemaphore(value: 0)
+        var frames = 0
+        s.onStatus = { FileHandle.standardError.write(Data("status: \($0)\n".utf8)) }
+        let autosync = CommandLine.arguments.contains("--autosync")
+        var syncAt: Date?, saved = false
+        s.onFrame = { d in
+            frames += 1
+            if frames == 10, autosync { s.autoSync(); syncAt = Date() }
+            if autosync, frames % 20 == 0 { FileHandle.standardError.write(Data("frames \(frames)\n".utf8)) }
+            guard autosync ? (syncAt.map { Date().timeIntervalSince($0) > 5 } ?? false) && !saved : frames == 30, let img = makeImage(d),
+                  let dst = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, UTType.png.identifier as CFString, 1, nil) else { return }
+            CGImageDestinationAddImage(dst, img, nil)
+            CGImageDestinationFinalize(dst)
+            saved = true
+            done.signal()
+        }
+        s.start()
+        let ok = done.wait(timeout: .now() + 60) == .success
+        s.stop(); bridge.terminate(); bridge.waitUntilExit()
+        print(ok ? "snapshot written: \(path) (\(s.remoteW)x\(s.remoteH))" : "snapshot failed")
+        exit(ok ? 0 : 1)
+    } catch {
+        print("error: \(error)"); exit(1)
+    }
+}
+
+if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
+    snapshot(CommandLine.arguments[i + 1])
+}
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.regular)
+app.run()
