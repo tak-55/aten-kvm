@@ -14,6 +14,7 @@ This app re-implements the protocol in Swift and IOUSBHost, without Java.
 - Send Ctrl+Alt+Del
 - Virtual keyboard (PC layout, US / JIS, numeric keypad): sends keys macOS keeps for itself or that a Mac keyboard lacks, such as Win, F1–F12, PrintScreen, Pause and Alt+Tab
 - Video Auto Sync: fixes a picture that is shifted or cropped at the edges
+- Shows the CV211 firmware version in the About panel
 - English and Japanese UI (follows the macOS language setting) and built-in help
 
 ## Requirements
@@ -91,6 +92,7 @@ CV211 KVM.app (user privileges)
   - `Aspeed.swift`: ASPEED AST2xxx video decoder
   - `Keymap.swift`: macOS key codes → PS/2 Set 2
   - `KeyboardPanel.swift`: virtual keyboard (US / JIS, numeric keypad)
+  - `DeviceInfo.swift`: device capability list (pointer homing, firmware version and build date)
   - `main.swift`: window, input capture, helper install, bridge launch, `--snapshot` self-check
   - `en.lproj` / `ja.lproj`: UI string translations (English strings are the keys) and help pages (`Help.html`)
 
@@ -108,7 +110,11 @@ CV211 KVM.app (user privileges)
 "build/CV211 KVM.app/Contents/MacOS/CV211KVM" --snapshot /tmp/screen.png --autosync
 ```
 
-Connects without a GUI and saves the received picture as PNG. With `--autosync` it runs Auto Sync first.
+Connects without a GUI and saves the received picture as PNG. With `--autosync` it runs Auto Sync first. The firmware version is printed to stderr (e.g. `firmware: V1.0.077 build 20191230`).
+
+```sh
+make test   # unit check for the device capability parser
+```
 
 ## Troubleshooting
 

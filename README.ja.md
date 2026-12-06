@@ -14,6 +14,7 @@ ATEN CV211 / CV211CP（USB ラップトップ KVM コンソールアダプタ）
 - Ctrl+Alt+Del の送信
 - 仮想キーボード（PC 配列。US / JIS 切り替え、テンキー付き）：Win キー、F1〜F12、PrintScreen、Pause、Alt+Tab など、Mac 側で取られてしまうキーや Mac のキーボードにないキーを送れます
 - 映像の自動調整（Auto Sync）：映像が上下左右にずれたり端が切れたりしたときに使います
+- CV211 のファームウェアバージョンを About 画面に表示
 - 英語・日本語の UI（macOS の言語設定に従って切り替え）と、アプリ内ヘルプ
 
 ## 動作環境
@@ -91,6 +92,7 @@ CV211 KVM.app（ユーザー権限）
   - `Aspeed.swift`：ASPEED AST2xxx の映像デコーダ
   - `Keymap.swift`：macOS のキーコード → PS/2 Set 2
   - `KeyboardPanel.swift`：仮想キーボード（US / JIS、テンキー）
+  - `DeviceInfo.swift`：デバイスの機能リスト（マウスのホーム位置合わせ、ファームウェアバージョン、ビルド日）
   - `main.swift`：画面、入力の取り込み、ヘルパーの導入、ブリッジの起動、`--snapshot` 自己診断
   - `en.lproj` / `ja.lproj`：UI 文字列の翻訳（英語の文字列がキー）とヘルプページ（`Help.html`）
 
@@ -108,7 +110,11 @@ CV211 KVM.app（ユーザー権限）
 "build/CV211 KVM.app/Contents/MacOS/CV211KVM" --snapshot /tmp/screen.png --autosync
 ```
 
-GUI を出さずに接続し、受信した映像を PNG に保存します。`--autosync` を付けると、自動調整を行ってから保存します。
+GUI を出さずに接続し、受信した映像を PNG に保存します。`--autosync` を付けると、自動調整を行ってから保存します。ファームウェアバージョンは標準エラーに出力されます（例：`firmware: V1.0.077 build 20191230`）。
+
+```sh
+make test   # デバイス情報の解析部分を確認するテスト
+```
 
 ## トラブルシューティング
 
